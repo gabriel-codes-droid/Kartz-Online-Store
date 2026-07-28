@@ -3,8 +3,12 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios';
 import type { User } from './types';
 
+// In dev, vite proxy forwards /api to the backend (see vite.config.ts).
+// In production, set VITE_API_URL to the deployed backend, e.g. https://kartz-backend.onrender.com/api
+const baseURL = (import.meta.env.VITE_API_URL as string | undefined) || '/api';
+
 const api: AxiosInstance = axios.create({
-  baseURL: '/api',
+  baseURL,
   timeout: 30000,
 });
 
@@ -30,7 +34,6 @@ export function setToken(t: string): void {
 api.interceptors.request.use((config) => {
   const t = getToken();
   if (t) {
-    // Axios v1 narrowed headers type — cast to allow custom Authorization.
     (config.headers as Record<string, string>).Authorization = `Bearer ${t}`;
   }
   return config;
