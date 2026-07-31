@@ -198,6 +198,13 @@ export default function Signup(): React.ReactElement {
         <p className="relative z-10 text-xs text-kartz-mute flex items-center gap-1.5">
           <ShieldCheck size={12} /> your data is encrypted · no card required
         </p>
+
+        <div className="relative z-10 mt-4 text-sm text-kartz-mute">
+          already have an account?{' '}
+          <Link to="/login" className="text-kartz-amber hover:underline font-semibold">
+            log in instead
+          </Link>
+        </div>
       </aside>
 
       {/* Form side */}

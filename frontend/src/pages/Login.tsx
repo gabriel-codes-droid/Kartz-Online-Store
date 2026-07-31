@@ -104,6 +104,13 @@ export default function Login(): React.ReactElement {
         <p className="relative z-10 text-xs text-kartz-mute flex items-center gap-1.5">
           <ShieldCheck size={12} /> secure session · no data stored
         </p>
+
+        <div className="relative z-10 mt-4 text-sm text-kartz-mute">
+          new to kartz?{' '}
+          <Link to="/signup" className="text-kartz-amber hover:underline font-semibold">
+            create an account
+          </Link>
+        </div>
       </aside>
 
       {/* Form side */}
