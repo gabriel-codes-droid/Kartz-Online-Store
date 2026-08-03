@@ -15,6 +15,8 @@ import OrderDetail from './pages/OrderDetail';
 import ArtistProfile from './pages/ArtistProfile';
 import Admin from './pages/Admin';
 import BecomeArtist from './pages/BecomeArtist';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import { useAuth } from './auth';
 import type { Role } from './types';
 
@@ -53,6 +55,8 @@ export default function App(): React.ReactElement {
           <Route path="/artist/:id" element={<ArtistProfile />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route
             path="/become-artist"
             element={

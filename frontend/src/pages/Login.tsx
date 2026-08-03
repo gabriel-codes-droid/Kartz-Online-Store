@@ -203,12 +203,9 @@ export default function Login(): React.ReactElement {
 
             <p className="text-xs text-kartz-mute text-center">
               forgot your password?{' '}
-              <a
-                href="mailto:hello@kartz.local"
-                className="text-kartz-amber hover:underline"
-              >
-                contact support
-              </a>
+              <Link to="/forgot-password" className="text-kartz-amber hover:underline">
+                reset it
+              </Link>
             </p>
           </form>
         </div>
