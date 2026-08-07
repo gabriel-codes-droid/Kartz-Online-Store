@@ -20,6 +20,7 @@ const orderRoutes = require('./routes/orders');
 const adminRoutes = require('./routes/admin');
 const webhookRoutes = require('./routes/webhooks');
 const uploadRoutes = require('./routes/upload');
+const notificationRoutes = require('./routes/notifications');
 
 // --- env validation ---
 const required = ['JWT_SECRET', 'MONGO_URI'];
@@ -102,6 +103,7 @@ app.use('/api/artworks', artworkRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // --- 404 ---
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));

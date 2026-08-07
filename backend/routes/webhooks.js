@@ -11,6 +11,8 @@ const useMockPayment = !process.env.FLW_SECRET_KEY || process.env.FLW_SECRET_KEY
 const flw = useMockPayment ? require('../services/mockPayment') : require('../services/flutterwave');
 const Order = require('../models/Order');
 const Artwork = require('../models/Artwork');
+const Notification = require('../models/Notification');
+const User = require('../models/User');
 
 const router = express.Router();
 
@@ -49,6 +51,33 @@ router.post(
           if (flwId) order.flwRef = String(flwId);
           await order.save();
           await Artwork.updateOne({ _id: order.artworkId, sold: false }, { sold: true });
+
+          try {
+            const art = await Artwork.findById(order.artworkId);
+            const buyer = await User.findById(order.buyerId);
+            const artTitle = art ? art.title : 'Artwork';
+            const buyerUsername = buyer ? buyer.username : 'someone';
+
+            // Notify buyer
+            await Notification.create({
+              userId: order.buyerId,
+              type: 'order_completed',
+              title: 'Payment Successful',
+              message: `Your payment of RWF ${order.amount.toLocaleString()} for "${artTitle}" was successful!`,
+              link: `/order/${order._id}`,
+            });
+
+            // Notify artist
+            await Notification.create({
+              userId: order.artistId,
+              type: 'order_completed',
+              title: 'Artwork Sold!',
+              message: `Congratulations! "${artTitle}" has been sold to @${buyerUsername} for RWF ${order.amount.toLocaleString()}.`,
+              link: `/order/${order._id}`,
+            });
+          } catch (nErr) {
+            console.error('[webhook] notification error', nErr.message);
+          }
         }
       } else if (event === 'charge.failed' || (event === 'charge.completed' && data.status === 'failed')) {
         const order = await Order.findOne({ txRef });
@@ -57,6 +86,22 @@ router.post(
           order.errorMessage = (data && data.processor_response) || 'payment failed';
           if (flwId) order.flwRef = String(flwId);
           await order.save();
+
+          try {
+            const art = await Artwork.findById(order.artworkId);
+            const artTitle = art ? art.title : 'Artwork';
+
+            // Notify buyer
+            await Notification.create({
+              userId: order.buyerId,
+              type: 'order_failed',
+              title: 'Payment Failed',
+              message: `The payment for "${artTitle}" failed: ${order.errorMessage}.`,
+              link: `/order/${order._id}`,
+            });
+          } catch (nErr) {
+            console.error('[webhook] notification error', nErr.message);
+          }
         }
       } else if (event === 'charge.cancelled' || event === 'charge.refunded') {
         const order = await Order.findOne({ txRef });
