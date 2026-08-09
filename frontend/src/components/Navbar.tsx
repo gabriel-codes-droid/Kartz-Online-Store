@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useTheme } from '../theme';
+import NotificationBell from './NotificationBell';
 
 const linkCls = ({ isActive }: { isActive: boolean }): string =>
   `px-3 py-1.5 rounded-md text-sm transition ${
@@ -106,15 +107,7 @@ export default function Navbar(): React.ReactElement {
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
 
-          {user && (
-            <button
-              className="hidden sm:inline-flex kz-btn-ghost text-sm p-2"
-              aria-label="Notifications"
-              title="Notifications"
-            >
-              <Bell size={18} />
-            </button>
-          )}
+          {user && <NotificationBell />}
 
           {/* Mobile menu trigger */}
           <button

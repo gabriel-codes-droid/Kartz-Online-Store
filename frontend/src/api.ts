@@ -1,7 +1,7 @@
 // api.ts - axios instance with JWT interceptor and typed helpers.
 /// <reference types="vite/client" />
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios';
-import type { User } from './types';
+import type { User, Notification } from './types';
 
 // In dev, vite proxy forwards /api to the backend (see vite.config.ts).
 // In production, set VITE_API_URL to the deployed backend, e.g. https://kartz-backend.onrender.com/api
@@ -70,6 +70,21 @@ export async function uploadImage(file: File): Promise<UploadImageResponse> {
   };
   const { data } = await api.post<UploadImageResponse>('/upload/image', form, cfg);
   return data;
+}
+
+
+// ---- notifications ----
+export async function fetchNotifications(): Promise<Notification[]> {
+  const { data } = await api.get<{ items: Notification[] }>('/notifications');
+  return data.items ?? [];
+}
+
+export async function markAllRead(): Promise<void> {
+  await api.patch('/notifications/read-all');
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  await api.patch(`/notifications/${id}/read`);
 }
 
 export default api;

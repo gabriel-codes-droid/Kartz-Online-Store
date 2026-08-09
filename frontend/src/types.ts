@@ -136,3 +136,19 @@ export interface AdminUser {
   avatar?: string;
   createdAt?: string;
 }
+
+// --- notifications (mirrors backend Notification model + /api/notifications) ---
+export type NotificationType = 'order_completed' | 'order_failed' | 'new_order' | 'artist_approved';
+
+export interface Notification {
+  _id: string;
+  id?: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  read: boolean;
+  link?: string;
+  createdAt: string;
+  updatedAt: string;
+}
