@@ -11,6 +11,11 @@ let cachedTransport = null;
 async function getTransport() {
   if (cachedTransport) return cachedTransport;
 
+  // Resend path: API key present → use Resend REST API
+  if (process.env.RESEND_API_KEY) {
+    return { sendMail: sendViaResend };
+  }
+
   // Production path: real SMTP creds in env
   if (process.env.SMTP_HOST && process.env.SMTP_USER) {
     cachedTransport = nodemailer.createTransport({
@@ -33,13 +38,36 @@ async function getTransport() {
     secure: account.smtp.secure,
     auth: { user: account.user, pass: account.pass },
   });
-  // Surface creds so devs can poke the inbox directly
   console.log('[mailer] using ethereal.email dev SMTP:', {
     user: account.user,
     pass: account.pass,
     web: 'https://ethereal.email/login',
   });
   return cachedTransport;
+}
+
+async function sendViaResend({ to, subject, html }) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: process.env.MAIL_FROM || 'onboarding@resend.dev',
+      to: [to],
+      subject,
+      html,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Resend error ${res.status}`);
+  }
+
+  const data = await res.json();
+  return { messageId: data.id, previewUrl: null };
 }
 
 async function sendMail({ to, subject, html }) {
@@ -50,10 +78,14 @@ async function sendMail({ to, subject, html }) {
     subject,
     html,
   });
+
   // For ethereal, log the preview URL so devs can click it
-  const previewUrl = nodemailer.getTestMessageUrl(info);
-  if (previewUrl) console.log('[mailer] preview URL:', previewUrl);
-  return { messageId: info.messageId, previewUrl };
+  if (typeof nodemailer.getTestMessageUrl === 'function') {
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) console.log('[mailer] preview URL:', previewUrl);
+  }
+
+  return { messageId: info.messageId, previewUrl: null };
 }
 
 module.exports = { sendMail };
