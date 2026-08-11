@@ -273,6 +273,10 @@ router.post('/forgot-password', async (req, res, next) => {
       } catch (mailErr) {
         // don't 500 the user just because SMTP blipped — log + move on
         console.error('[reset] mail send failed:', mailErr.message);
+        // In dev, surface the error so the user knows why email isn't sending
+        if (process.env.NODE_ENV !== 'production') {
+          console.error('[reset] mail error details:', mailErr);
+        }
       }
     }
     return res.json({ ok: true });
