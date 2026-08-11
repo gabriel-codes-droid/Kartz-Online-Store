@@ -47,7 +47,7 @@ export default function Explore(): React.ReactElement {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="mb-6 kz-fade-up flex items-center gap-3">
         <Link to="/" className="kz-back-btn" aria-label="Back to home">
-          ← back
+          ← back to home
         </Link>
         <div>
           <h1 className="kz-section-title">explore</h1>

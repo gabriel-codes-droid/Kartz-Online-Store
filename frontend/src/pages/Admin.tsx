@@ -156,7 +156,8 @@ export default function Admin(): React.ReactElement {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8 kz-fade-up">
-      <div>
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
+      <div className="mt-4">
         <h1 className="kz-section-title text-3xl">admin</h1>
         <p className="kz-section-sub">marketplace overview and user management.</p>
       </div>

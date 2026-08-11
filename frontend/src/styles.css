@@ -68,11 +68,13 @@ html.light body {
     @apply border-light-line text-stone-700 hover:border-light-amber hover:text-light-amber hover:shadow-glowSmLight;
   }
   .kz-back-btn {
-    @apply inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-semibold
-           border border-kartz-line text-kartz-amber hover:bg-kartz-amber/10 transition;
+    @apply inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold
+           bg-kartz-amber/15 border-2 border-kartz-amber text-kartz-amber
+           hover:bg-kartz-amber hover:text-kartz-bg shadow-glowSm transition-all;
   }
   html.light .kz-back-btn {
-    @apply border-light-line text-light-amber hover:bg-light-amber/10;
+    @apply bg-light-amber/15 border-2 border-light-amber text-light-amber
+           hover:bg-light-amber hover:text-white shadow-glowSmLight;
   }
   .kz-input {
     @apply w-full rounded-md bg-black/60 border border-kartz-line px-3 py-2

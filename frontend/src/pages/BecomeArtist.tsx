@@ -106,7 +106,8 @@ export default function BecomeArtist(): React.ReactElement {
       {/* Form side */}
       <div className="kz-auth-form-wrap">
         <div className="w-full max-w-lg">
-          <h1 className="kz-section-title text-2xl sm:text-3xl">become an artist</h1>
+          <Link to="/" className="kz-back-btn mb-4 inline-flex" aria-label="Back to home">← back to home</Link>
+          <h1 className="kz-section-title text-2xl sm:text-3xl mt-4">become an artist</h1>
           <p className="kz-section-sub mb-6">
             we&apos;ll create a flutterwave subaccount for your mobile money. you
             can start uploading the moment this is done.

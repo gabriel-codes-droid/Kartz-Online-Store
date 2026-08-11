@@ -113,9 +113,10 @@ export default function ArtworkDetail(): React.ReactElement {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 kz-fade-up">
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
       <Link
         to="/explore"
-        className="inline-flex items-center gap-1 text-sm text-kartz-mute hover:text-kartz-amber transition-colors"
+        className="inline-flex items-center gap-1 text-sm text-kartz-mute hover:text-kartz-amber transition-colors ml-3"
       >
         <ArrowLeft size={14} /> back to explore
       </Link>

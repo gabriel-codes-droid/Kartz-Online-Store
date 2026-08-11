@@ -60,7 +60,8 @@ export default function ArtistProfile(): React.ReactElement {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="kz-card p-5 flex items-center gap-4 mb-8">
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
+      <div className="kz-card p-5 flex items-center gap-4 mb-8 mt-4">
         {avatar ? (
           <img
             src={avatar}

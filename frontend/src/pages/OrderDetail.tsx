@@ -101,11 +101,12 @@ export default function OrderDetail(): React.ReactElement {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
       <Link
         to="/orders"
-        className="text-sm text-kartz-mute hover:text-kartz-amber"
+        className="inline-flex items-center gap-1 text-sm text-kartz-mute hover:text-kartz-amber ml-3"
       >
-        ← back
+        ← back to orders
       </Link>
 
       <div className="flex items-center gap-3 flex-wrap">

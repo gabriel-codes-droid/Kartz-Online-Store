@@ -57,7 +57,8 @@ export default function MyOrders(): React.ReactElement {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
-      <h1 className="font-display text-3xl mb-1">your orders</h1>
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
+      <h1 className="font-display text-3xl mb-1 mt-4">your orders</h1>
       <p className="text-kartz-mute text-sm mb-6">
         every artwork you've bought, and where the payment stands.
       </p>

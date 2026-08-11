@@ -93,7 +93,8 @@ export default function Upload(): React.ReactElement {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 sm:py-8 kz-fade-up">
-      <h1 className="kz-section-title text-2xl sm:text-3xl">upload artwork</h1>
+      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
+      <h1 className="kz-section-title text-2xl sm:text-3xl mt-4">upload artwork</h1>
       <p className="kz-section-sub mb-6">
         pick a jpg/png/webp/gif under 8MB. we upload it first, then create the
         artwork with a title, price, and category.
