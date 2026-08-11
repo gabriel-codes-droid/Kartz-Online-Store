@@ -109,7 +109,12 @@ export default function Navbar(): React.ReactElement {
 
           {user && <NotificationBell />}
 
-          {/* Mobile menu trigger */}
+          {/* Mobile explore - always visible */}
+          <NavLink to="/explore" className={({ isActive }) => `md:hidden kz-btn-ghost text-xs px-2.5 py-1.5 ${isActive ? 'text-kartz-amber border-kartz-amber shadow-glowSm' : 'text-kartz-cream'}`}>
+            explore
+          </NavLink>
+
+        {/* Mobile menu trigger */}
           <button
             onClick={() => setIsDrawerOpen(true)}
             className="md:hidden kz-btn-ghost text-sm p-2"

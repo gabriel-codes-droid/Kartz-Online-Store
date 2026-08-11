@@ -44,9 +44,14 @@ export default function Explore(): React.ReactElement {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-6 kz-fade-up">
-        <h1 className="kz-section-title">explore</h1>
-        <p className="kz-section-sub">browse the full kartz catalogue</p>
+      <div className="mb-6 kz-fade-up flex items-center gap-3">
+        <Link to="/" className="kz-back-btn" aria-label="Back to home">
+          ← back
+        </Link>
+        <div>
+          <h1 className="kz-section-title">explore</h1>
+          <p className="kz-section-sub">browse the full kartz catalogue</p>
+        </div>
       </div>
 
       {/* Sticky filter bar */}

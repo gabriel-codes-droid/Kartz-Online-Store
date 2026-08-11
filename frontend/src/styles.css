@@ -67,6 +67,13 @@ html.light body {
   html.light .kz-btn-ghost {
     @apply border-light-line text-stone-700 hover:border-light-amber hover:text-light-amber hover:shadow-glowSmLight;
   }
+  .kz-back-btn {
+    @apply inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-semibold
+           border border-kartz-line text-kartz-amber hover:bg-kartz-amber/10 transition;
+  }
+  html.light .kz-back-btn {
+    @apply border-light-line text-light-amber hover:bg-light-amber/10;
+  }
   .kz-input {
     @apply w-full rounded-md bg-black/60 border border-kartz-line px-3 py-2
            text-kartz-cream placeholder:text-kartz-mute focus:outline-none
