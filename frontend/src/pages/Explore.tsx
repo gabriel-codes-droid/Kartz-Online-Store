@@ -1,5 +1,6 @@
 // Explore.tsx - search, filter by category, sort
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import api from '../api';
 import ArtCard from '../components/ArtCard';
