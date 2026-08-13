@@ -13,7 +13,15 @@ import api from '../api';
 import Spinner from '../components/Spinner';
 
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,30}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+
+function isValidUsername(value: string): boolean {
+  const trimmed = value.trim();
+  if (!USERNAME_RE.test(trimmed)) return false;
+  // extra check: reject if it looks like an email
+  if (EMAIL_RE.test(trimmed)) return false;
+  return true;
+}
 
 type FieldStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 
@@ -22,7 +30,7 @@ function passwordStrength(p: string): { score: 0 | 1 | 2 | 3; label: string } {
   let score = 0;
   if (p.length >= 6) score++;
   if (p.length >= 10) score++;
-  if (/[A-Z]/.test(p) && /[a-z]/.test(p) && /\d/.test(p)) score++;
+  if (/[A-Z]/.test(p) && /[a-z]/.test(p) && /\\d/.test(p)) score++;
   const map = ['weak', 'okay', 'good', 'strong'] as const;
   return { score: score as 0 | 1 | 2 | 3, label: map[score] };
 }
@@ -52,7 +60,7 @@ export default function Signup(): React.ReactElement {
   useEffect(() => {
     const trimmed = username.trim();
     if (!trimmed) { setUsernameStatus('idle'); return; }
-    if (!USERNAME_RE.test(trimmed)) { setUsernameStatus('invalid'); return; }
+    if (!isValidUsername(trimmed)) { setUsernameStatus('invalid'); return; }
     setUsernameStatus('checking');
     const t = setTimeout(async () => {
       try {
@@ -93,11 +101,11 @@ export default function Signup(): React.ReactElement {
     setErr('');
     setFieldErrors({});
 
-    // local validation
+    // local validation - FIX: reject emails as usernames
     const uErr = !username.trim()
       ? 'username is required'
-      : !USERNAME_RE.test(username.trim())
-        ? 'username must be 3-30 chars (letters, numbers, _ . -)'
+      : !isValidUsername(username.trim())
+        ? 'username must be 3-30 chars (letters, numbers, _ . -) and cannot be an email'
         : undefined;
     const eErr = !email.trim()
       ? 'email is required'
@@ -167,7 +175,7 @@ export default function Signup(): React.ReactElement {
             <Sparkles size={12} /> 1,200+ artworks · rwanda
           </span>
           <h2 className="font-display text-3xl sm:text-4xl xl:text-5xl leading-tight font-bold mb-4">
-            start your <span className="text-kartz-amber">collection</span> today.
+            start your <span className="text-kartz-amber">{`collection`}</span> today.
           </h2>
           <p className="text-kartz-mute text-base sm:text-lg">
             buy art in rwf, pay with mtn momo or airtel money. become an artist
@@ -175,7 +183,7 @@ export default function Signup(): React.ReactElement {
           </p>
           <ul className="kz-feature-list">
             <li>Pay with mobile money, cards, or international wallets</li>
-            <li>Artists keep <strong className="text-kartz-amber">95%</strong> of every sale</li>
+            <li>Artists keep <strong className="text-kartz-amber">{`95%`}</strong> of every sale</li>
             <li>Verified Rwandan creators, real-time order tracking</li>
           </ul>
 
@@ -232,7 +240,7 @@ export default function Signup(): React.ReactElement {
               <div className="kz-error-banner" role="alert">
                 <X size={16} className="mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
-                  <strong className="font-semibold">sign up failed:</strong> {err}
+                  <strong className="font-semibold">{`sign up failed:`} </strong> {err}
                 </div>
               </div>
             )}
@@ -266,14 +274,14 @@ export default function Signup(): React.ReactElement {
               ) : usernameStatus === 'checking' ? (
                 <p className={statusToHintClass(usernameStatus)}>checking availability…</p>
               ) : usernameStatus === 'available' ? (
-                <p className={statusToHintClass(usernameStatus)}>✓ username available</p>
+                <p className={statusToHintClass(usernameStatus)}>{`✓ username available`}</p>
               ) : usernameStatus === 'taken' ? (
                 <p className={statusToHintClass(usernameStatus)}>
                   ⚠ already taken. pick another one.
                 </p>
               ) : usernameStatus === 'invalid' ? (
                 <p className={statusToHintClass(usernameStatus)}>
-                  3-30 chars: letters, numbers, _ . -
+                  3-30 chars: letters, numbers, _ . - (emails not allowed)
                 </p>
               ) : null}
             </div>
@@ -310,7 +318,9 @@ export default function Signup(): React.ReactElement {
               ) : emailStatus === 'taken' ? (
                 <p className={statusToHintClass(emailStatus)}>
                   ⚠ already registered.{' '}
-                  <Link to="/login" className="underline">log in?</Link>
+                  <Link to="/login" className="underline">
+                    log in?
+                  </Link>
                 </p>
               ) : emailStatus === 'invalid' ? (
                 <p className={statusToHintClass(emailStatus)}>enter a valid email address</p>
