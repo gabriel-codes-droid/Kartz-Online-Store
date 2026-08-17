@@ -7,8 +7,6 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5185, // Changed from 5174 to 5185 so it does not conflict
-    strictPort: true,
     proxy: {
       '/api': {
         target: 'http://localhost:8080',

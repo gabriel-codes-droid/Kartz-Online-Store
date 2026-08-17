@@ -44,7 +44,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 // --- CORS ---
 // Comma-separated CORS_ORIGINS env var, with localhost defaults for dev.
 const allowedOrigins = (process.env.CORS_ORIGINS ||
-  'http://localhost:5173,http://localhost:5174,http://localhost:5175')
+  'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5185')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
