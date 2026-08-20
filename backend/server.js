@@ -42,18 +42,39 @@ app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 // --- CORS ---
-// Comma-separated CORS_ORIGINS env var, with localhost defaults for dev.
-const allowedOrigins = (process.env.CORS_ORIGINS ||
-  'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5185')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin) return cb(null, true); // curl, server-to-server, webhooks
-      if (allowedOrigins.includes(origin)) return cb(null, true);
+      // 1. Allow tools like curl, Postman, or local webhooks that don't send an origin header
+      if (!origin) return cb(null, true); 
+
+      // 2. Explicitly map your exact development addresses (including 127.0.0.1)
+      const devOrigins = [
+        'http://localhost:5173',
+        'http://localhost:5174',
+        'http://localhost:5175',
+        'http://localhost:5185',
+        'http://127.0.0.1:5173',
+        'http://127.0.0.1:5174',
+        'http://127.0.0.1:5175'
+      ];
+
+      // 3. Parse production values from environment variables if present
+      const productionOrigins = (process.env.CORS_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      // Combine both lists into a single master allowance array
+      const allowedList = [...devOrigins, ...productionOrigins];
+
+      // Check if the incoming string is an exact match
+      if (allowedList.includes(origin)) {
+        return cb(null, true);
+      }
+
+      // If it still fails, log the exact un-matched string to terminal for debugging
+      console.error(`[CORS REJECTED] The incoming origin string was exactly: "${origin}"`);
       return cb(new Error(`CORS: origin ${origin} not allowed`));
     },
     credentials: true,

@@ -6,7 +6,11 @@ import react from '@vitejs/plugin-react';
 // images from the same origin.
 export default defineConfig({
   plugins: [react()],
-  server: {
+    server: {
+    // 🚀 THE FIX: Forces absolute IPv4 resolution so ports overlap & trigger auto-incrementing
+    host: '127.0.0.1', 
+    strictPort: false,
+    open: true, // Keep this if you want it to auto-open your browser
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
@@ -18,6 +22,7 @@ export default defineConfig({
       },
     },
   },
+
   build: {
     outDir: 'dist',
     sourcemap: false,

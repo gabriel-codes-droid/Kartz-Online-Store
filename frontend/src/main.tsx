@@ -13,7 +13,8 @@ if (!rootEl) throw new Error('#root element missing from index.html');
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <BrowserRouter>
+      {/* 🚀 FIXED: Added the future flag here to silence the console warning */}
+      <BrowserRouter future={{ v7_relativeSplatPath: true }}>
         <ThemeProvider>
           <AuthProvider>
             <App />
