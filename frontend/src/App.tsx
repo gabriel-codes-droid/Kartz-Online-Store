@@ -17,7 +17,7 @@ import Admin from './pages/Admin';
 import BecomeArtist from './pages/BecomeArtist';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
-import { useAuth } from './auth';
+import { useAuth } from './auth-firebase';
 import type { Role } from './types';
 
 interface RequireAuthProps {

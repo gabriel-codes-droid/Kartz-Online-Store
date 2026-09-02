@@ -57,7 +57,7 @@ export interface Artwork {
   likedBy?: string[];
 }
 
-export type OrderStatus = 'pending' | 'completed' | 'failed' | 'cancelled';
+export type OrderStatus = 'pending_payment' | 'paid' | 'completed' | 'failed' | 'cancelled';
 
 export interface Order {
   id: string;
@@ -68,13 +68,12 @@ export interface Order {
   commission: number;
   artistEarnings: number;
   currency: string;
-  txRef: string;
-  flwRef: string;
+  orderRef: string; // Reference for Momo payment
   status: OrderStatus;
   customerEmail: string;
   customerPhone: string;
-  paymentLink: string;
-  errorMessage: string;
+  paymentMethod: 'momo'; // Will use Momo payment
+  paymentDetails: Record<string, any>; // Momo payment details
   createdAt: string;
   completedAt: string | null;
 }
@@ -84,6 +83,7 @@ export interface SignupPayload {
   username: string;
   email: string;
   password: string;
+  displayName?: string;
 }
 
 export interface UpgradePayload {

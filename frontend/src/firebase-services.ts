@@ -1,0 +1,523 @@
+// firebase-services.ts - All backend logic using Firebase SDKs (free tier)
+import { 
+  collection, 
+  doc, 
+  getDoc, 
+  getDocs, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc, 
+  query, 
+  where, 
+  orderBy, 
+  limit, 
+  serverTimestamp,
+  Timestamp 
+} from 'firebase/firestore';
+import { 
+  createUserWithEmailAndPassword, 
+  signInWithEmailAndPassword, 
+  signOut, 
+  updateProfile,
+  sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset
+} from 'firebase/auth';
+import { 
+  ref, 
+  uploadBytes, 
+  getDownloadURL, 
+  deleteObject 
+} from 'firebase/storage';
+import { auth, db, storage } from './firebase';
+import type { User, Artwork, Order, Notification } from './types';
+
+// ==================== AUTHENTICATION ====================
+
+export async function registerUser(email: string, password: string, username: string, displayName?: string) {
+  // Check if username exists
+  const usernameQuery = query(collection(db, 'users'), where('username', '==', username.toLowerCase()));
+  const usernameSnapshot = await getDocs(usernameQuery);
+  
+  if (!usernameSnapshot.empty) {
+    throw new Error('Username already exists');
+  }
+  
+  // Create Firebase Auth user
+  const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+  
+  // Update display name
+  if (displayName) {
+    await updateProfile(userCredential.user, { displayName });
+  }
+  
+  // Create user document in Firestore
+  await setDoc(doc(db, 'users', userCredential.user.uid), {
+    username: username.toLowerCase(),
+    email: email.toLowerCase(),
+    role: 'user',
+    phone: '',
+    displayName: displayName || username,
+    bio: '',
+    avatar: '',
+    subaccountId: '',
+    mobileProvider: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  
+  return {
+    id: userCredential.user.uid,
+    username: username.toLowerCase(),
+    email: email.toLowerCase(),
+    role: 'user',
+  };
+}
+
+export async function loginUser(email: string, password: string) {
+  const userCredential = await signInWithEmailAndPassword(auth, email, password);
+  return userCredential.user;
+}
+
+export async function logoutUser() {
+  await signOut(auth);
+}
+
+export async function getCurrentUser() {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return null;
+  
+  const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+  const userData = userDoc.data();
+  
+  return {
+    id: currentUser.uid,
+    username: userData?.username || currentUser.displayName || '',
+    email: currentUser.email || '',
+    role: userData?.role || 'user',
+    phone: userData?.phone || '',
+    displayName: userData?.displayName || currentUser.displayName || '',
+    bio: userData?.bio || '',
+    avatar: userData?.avatar || '',
+    subaccountId: userData?.subaccountId || '',
+    mobileProvider: userData?.mobileProvider || '',
+    createdAt: userData?.createdAt?.toDate() || new Date(),
+  };
+}
+
+export async function updateUserProfile(updates: Partial<User>) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const userRef = doc(db, 'users', currentUser.uid);
+  await updateDoc(userRef, {
+    ...updates,
+    updatedAt: serverTimestamp(),
+  });
+  
+  const updatedDoc = await getDoc(userRef);
+  const userData = updatedDoc.data();
+  
+  return {
+    id: updatedDoc.id,
+    username: userData?.username,
+    email: userData?.email,
+    role: userData?.role,
+    phone: userData?.phone,
+    displayName: userData?.displayName,
+    bio: userData?.bio,
+    avatar: userData?.avatar,
+    subaccountId: userData?.subaccountId,
+    mobileProvider: userData?.mobileProvider,
+  };
+}
+
+// ==================== ARTWORKS ====================
+
+export async function getArtworks(filters?: {
+  category?: string;
+  artistId?: string;
+  search?: string;
+}): Promise<Artwork[]> {
+  let artworksQuery = query(collection(db, 'artworks'));
+  
+  if (filters?.category) {
+    artworksQuery = query(artworksQuery, where('category', '==', filters.category));
+  }
+  
+  if (filters?.artistId) {
+    artworksQuery = query(artworksQuery, where('artistId', '==', filters.artistId));
+  }
+  
+  if (filters?.search) {
+    artworksQuery = query(artworksQuery, where('title', '>=', filters.search));
+    artworksQuery = query(artworksQuery, where('title', '<=', filters.search + '\uf8ff'));
+  }
+  
+  artworksQuery = query(artworksQuery, where('sold', '==', false));
+  artworksQuery = query(artworksQuery, orderBy('createdAt', 'desc'));
+  artworksQuery = query(artworksQuery, limit(50));
+  
+  const snapshot = await getDocs(artworksQuery);
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+    createdAt: doc.data().createdAt?.toDate() || new Date(),
+    updatedAt: doc.data().updatedAt?.toDate() || new Date(),
+  })) as Artwork[];
+}
+
+export async function getArtwork(id: string): Promise<Artwork> {
+  const doc = await getDoc(doc(db, 'artworks', id));
+  if (!doc.exists()) throw new Error('Artwork not found');
+  
+  return {
+    id: doc.id,
+    ...doc.data(),
+    createdAt: doc.data().createdAt?.toDate() || new Date(),
+    updatedAt: doc.data().updatedAt?.toDate() || new Date(),
+  } as Artwork;
+}
+
+export async function createArtwork(data: {
+  title: string;
+  description?: string;
+  price: number;
+  category: string;
+  imageUrl?: string;
+}): Promise<Artwork> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  // Check if user is artist
+  const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+  if (!userDoc.exists() || userDoc.data().role !== 'artist') {
+    throw new Error('Only artists can create artworks');
+  }
+  
+  const artworkData = {
+    title: data.title,
+    description: data.description || '',
+    price: Number(data.price),
+    category: data.category,
+    imageUrl: data.imageUrl || '',
+    artistId: currentUser.uid,
+    sold: false,
+    likes: 0,
+    likedBy: [],
+    shares: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  
+  const docRef = await addDoc(collection(db, 'artworks'), artworkData);
+  
+  return {
+    id: docRef.id,
+    ...artworkData,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as Artwork;
+}
+
+export async function updateArtwork(id: string, updates: Partial<Artwork>): Promise<Artwork> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const artworkDoc = await getDoc(doc(db, 'artworks', id));
+  if (!artworkDoc.exists()) throw new Error('Artwork not found');
+  
+  const artworkData = artworkDoc.data();
+  if (artworkData.artistId !== currentUser.uid) {
+    throw new Error('You can only update your own artworks');
+  }
+  
+  const cleanUpdates = { ...updates };
+  delete cleanUpdates.artistId;
+  delete cleanUpdates.sold;
+  delete cleanUpdates.likes;
+  delete cleanUpdates.likedBy;
+  delete cleanUpdates.shares;
+  delete cleanUpdates.createdAt;
+  
+  await updateDoc(doc(db, 'artworks', id), {
+    ...cleanUpdates,
+    updatedAt: serverTimestamp(),
+  });
+  
+  const updatedDoc = await getDoc(doc(db, 'artworks', id));
+  return {
+    id: updatedDoc.id,
+    ...updatedDoc.data(),
+    createdAt: updatedDoc.data().createdAt?.toDate() || new Date(),
+    updatedAt: updatedDoc.data().updatedAt?.toDate() || new Date(),
+  } as Artwork;
+}
+
+export async function deleteArtwork(id: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const artworkDoc = await getDoc(doc(db, 'artworks', id));
+  if (!artworkDoc.exists()) throw new Error('Artwork not found');
+  
+  const artworkData = artworkDoc.data();
+  if (artworkData.artistId !== currentUser.uid) {
+    throw new Error('You can only delete your own artworks');
+  }
+  
+  if (artworkData.sold) {
+    throw new Error('Cannot delete sold artworks');
+  }
+  
+  await deleteDoc(doc(db, 'artworks', id));
+}
+
+// ==================== ORDERS (No Payment Integration) ====================
+
+export async function createOrder(data: {
+  artworkId: string;
+  customerEmail: string;
+  customerPhone?: string;
+}): Promise<Order> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const artworkDoc = await getDoc(doc(db, 'artworks', data.artworkId));
+  if (!artworkDoc.exists()) throw new Error('Artwork not found');
+  
+  const artworkData = artworkDoc.data();
+  if (artworkData.sold) throw new Error('Artwork is already sold');
+  if (artworkData.artistId === currentUser.uid) {
+    throw new Error('You cannot buy your own artwork');
+  }
+  
+  const price = artworkData.price;
+  const commission = Math.round(price * 0.05);
+  const artistEarnings = price - commission;
+  const orderRef = `KARTZ-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  
+  const orderData = {
+    artworkId: data.artworkId,
+    buyerId: currentUser.uid,
+    artistId: artworkData.artistId,
+    amount: price,
+    commission,
+    artistEarnings,
+    currency: 'RWF',
+    orderRef,
+    status: 'pending_payment' as const, // Payment pending (will use Momo later)
+    customerEmail: data.customerEmail,
+    customerPhone: data.customerPhone || '',
+    paymentMethod: 'momo' as const, // Will use Momo payment
+    paymentDetails: {},
+    completedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  
+  const docRef = await addDoc(collection(db, 'orders'), orderData);
+  
+  return {
+    id: docRef.id,
+    ...orderData,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as Order;
+}
+
+export async function getOrders(filters?: {
+  status?: string;
+}): Promise<Order[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  let ordersQuery = query(collection(db, 'orders'), where('buyerId', '==', currentUser.uid));
+  
+  if (filters?.status) {
+    ordersQuery = query(ordersQuery, where('status', '==', filters.status));
+  }
+  
+  ordersQuery = query(ordersQuery, orderBy('createdAt', 'desc'));
+  ordersQuery = query(ordersQuery, limit(50));
+  
+  const snapshot = await getDocs(ordersQuery);
+  
+  const orders = await Promise.all(snapshot.docs.map(async doc => {
+    const orderData = doc.data();
+    const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
+    const artistDoc = await getDoc(doc(db, 'users', orderData.artistId));
+    
+    return {
+      id: doc.id,
+      ...orderData,
+      artwork: artworkDoc.exists() ? { 
+        id: artworkDoc.id, 
+        ...artworkDoc.data(),
+        createdAt: artworkDoc.data().createdAt?.toDate() || new Date(),
+        updatedAt: artworkDoc.data().updatedAt?.toDate() || new Date(),
+      } : null,
+      artist: artistDoc.exists() ? { 
+        id: artistDoc.id, 
+        ...artistDoc.data() 
+      } : null,
+      createdAt: orderData.createdAt?.toDate() || new Date(),
+      updatedAt: orderData.updatedAt?.toDate() || new Date(),
+      completedAt: orderData.completedAt?.toDate() || null,
+    };
+  }));
+  
+  return orders as Order[];
+}
+
+// Mark order as paid (to be called after Momo payment completion)
+export async function markOrderPaid(orderId: string, paymentDetails: Record<string, any>): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const orderDoc = await getDoc(doc(db, 'orders', orderId));
+  if (!orderDoc.exists()) throw new Error('Order not found');
+  
+  const orderData = orderDoc.data();
+  if (orderData.buyerId !== currentUser.uid) {
+    throw new Error('You can only update your own orders');
+  }
+  
+  await updateDoc(doc(db, 'orders', orderId), {
+    status: 'paid',
+    paymentDetails,
+    completedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  
+  // Mark artwork as sold
+  await updateDoc(doc(db, 'artworks', orderData.artworkId), {
+    sold: true,
+    updatedAt: serverTimestamp(),
+  });
+  
+  // Create notifications
+  await addDoc(collection(db, 'notifications'), {
+    userId: orderData.artistId,
+    type: 'order_completed',
+    title: 'Artwork Sold!',
+    message: `Your artwork has been purchased for ${orderData.amount} RWF`,
+    read: false,
+    createdAt: serverTimestamp(),
+  });
+  
+  await addDoc(collection(db, 'notifications'), {
+    userId: orderData.buyerId,
+    type: 'order_completed',
+    title: 'Purchase Complete',
+    message: 'Your artwork purchase has been completed successfully',
+    read: false,
+    createdAt: serverTimestamp(),
+  });
+}
+
+// ==================== NOTIFICATIONS ====================
+
+export async function getNotifications(): Promise<Notification[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const notificationsQuery = query(
+    collection(db, 'notifications'),
+    where('userId', '==', currentUser.uid),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
+  
+  const snapshot = await getDocs(notificationsQuery);
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+    createdAt: doc.data().createdAt?.toDate() || new Date(),
+  })) as Notification[];
+}
+
+export async function markNotificationRead(id: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const notificationDoc = await getDoc(doc(db, 'notifications', id));
+  if (!notificationDoc.exists()) throw new Error('Notification not found');
+  
+  if (notificationDoc.data().userId !== currentUser.uid) {
+    throw new Error('Access denied');
+  }
+  
+  await updateDoc(doc(db, 'notifications', id), {
+    read: true,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+// ==================== FILE UPLOAD ====================
+
+export async function uploadFile(file: File, type: 'artwork' | 'avatar'): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  let filePath: string;
+  if (type === 'artwork') {
+    filePath = `artworks/${currentUser.uid}/${Date.now()}-${file.name}`;
+  } else {
+    filePath = `avatars/${currentUser.uid}/${file.name}`;
+  }
+  
+  const storageRef = ref(storage, filePath);
+  await uploadBytes(storageRef, file);
+  const downloadURL = await getDownloadURL(storageRef);
+  
+  return downloadURL;
+}
+
+export async function deleteFile(filePath: string): Promise<void> {
+  const storageRef = ref(storage, filePath);
+  await deleteObject(storageRef);
+}
+
+// ==================== ADMIN ====================
+
+export async function updateUserRole(userId: string, role: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+  if (!userDoc.exists() || userDoc.data().role !== 'admin') {
+    throw new Error('Admin access required');
+  }
+  
+  await updateDoc(doc(db, 'users', userId), {
+    role,
+    updatedAt: serverTimestamp(),
+  });
+  
+  if (role === 'artist') {
+    await addDoc(collection(db, 'notifications'), {
+      userId,
+      type: 'artist_approved',
+      title: 'Artist Account Approved',
+      message: 'Your artist account has been approved. You can now upload artworks.',
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  }
+}
+
+// ==================== PASSWORD RESET ====================
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email);
+}
+
+export async function resetPassword(code: string, newPassword: string): Promise<void> {
+  await confirmPasswordReset(auth, code, newPassword);
+}
+
+// Helper function for setDoc (not exported from firebase/firestore in v9)
+async function setDoc(docRef: any, data: any) {
+  await docRef.set(data);
+}

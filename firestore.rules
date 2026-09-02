@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    function isArtist() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'artist';
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow write: if isOwner(userId) || isAdmin();
+    }
+    
+    // Artworks collection
+    match /artworks/{artworkId} {
+      allow read: if true; // Public read access
+      allow create: if isArtist();
+      allow update: if isArtist() && 
+                     resource.data.artistId == request.auth.uid;
+      allow delete: if isArtist() && 
+                     resource.data.artistId == request.auth.uid;
+    }
+    
+    // Orders collection
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() && 
+                  (resource.data.buyerId == request.auth.uid || 
+                   resource.data.artistId == request.auth.uid ||
+                   isAdmin());
+      allow create: if isAuthenticated();
+      allow update: if isAdmin();
+    }
+    
+    // Notifications collection
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && 
+                  resource.data.userId == request.auth.uid;
+      allow create: if isAdmin();
+      allow update: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+    }
+    
+    // Password resets collection
+    match /passwordResets/{resetId} {
+      allow read: if isAdmin();
+      allow create: if true; // Allow anyone to request password reset
+      allow update: if isAdmin();
+    }
+  }
+}

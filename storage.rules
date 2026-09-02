@@ -1,0 +1,32 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+             firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    function isArtist() {
+      return isAuthenticated() && 
+             firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'artist';
+    }
+    
+    // Artwork images - only artists can upload to their own folder
+    match /artworks/{artistId}/{allPaths=**} {
+      allow read: if true; // Public read access for images
+      allow write: if isArtist() && request.auth.uid == artistId;
+    }
+    
+    // User avatars
+    match /avatars/{userId}/{allPaths=**} {
+      allow read: if true; // Public read access
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+  }
+}

@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import { AuthProvider } from './auth';
+import { AuthProvider } from './auth-firebase'; // Updated to use Firebase auth
 import { ThemeProvider } from './theme';
 import ErrorBoundary from './components/ErrorBoundary';
 import './styles.css';
@@ -13,7 +13,6 @@ if (!rootEl) throw new Error('#root element missing from index.html');
 ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <ErrorBoundary>
-      {/* 🚀 FIXED: Added the future flag here to silence the console warning */}
       <BrowserRouter future={{ v7_relativeSplatPath: true }}>
         <ThemeProvider>
           <AuthProvider>
