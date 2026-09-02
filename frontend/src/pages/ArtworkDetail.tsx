@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Heart, Share2, ArrowLeft, ShoppingBag, ShieldCheck } from 'lucide-react';
 import api from '../api';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import { formatRWF, timeAgo } from '../components/format';
 import Spinner from '../components/Spinner';
 import BuyModal from '../components/BuyModal';

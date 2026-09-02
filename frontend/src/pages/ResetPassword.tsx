@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
 import api from '../api';
 import { setToken } from '../api';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import Spinner from '../components/Spinner';
 
 type TokenState = 'checking' | 'valid' | 'invalid' | 'expired' | 'used';

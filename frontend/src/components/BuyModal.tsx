@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import Spinner from './Spinner';
 import { formatRWF } from './format';
 import type { Artwork, Order } from '../types';

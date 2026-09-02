@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, X, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import Spinner from '../components/Spinner';
 
 export default function Login(): React.ReactElement {

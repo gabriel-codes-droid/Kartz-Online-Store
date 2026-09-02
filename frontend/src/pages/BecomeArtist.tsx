@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, ShieldCheck, Wallet, Phone, User as UserIcon, FileText } from 'lucide-react';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import Spinner from '../components/Spinner';
 import type { MobileProvider } from '../types';
 

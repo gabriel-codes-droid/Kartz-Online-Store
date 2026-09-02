@@ -14,7 +14,7 @@ import {
 import api from '../api';
 import ArtCard from '../components/ArtCard';
 import Spinner from '../components/Spinner';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import type { Artwork } from '../types';
 
 // Rotating variants for the curated gallery wall.

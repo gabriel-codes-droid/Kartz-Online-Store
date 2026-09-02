@@ -8,7 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, X, Eye, EyeOff, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import api from '../api';
 import Spinner from '../components/Spinner';
 

@@ -15,7 +15,7 @@ import {
   Shield,
   Palette,
 } from 'lucide-react';
-import { useAuth } from '../auth';
+import { useAuth } from '../auth-firebase';
 import { useTheme } from '../theme';
 import NotificationBell from './NotificationBell';
 
