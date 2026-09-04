@@ -7,6 +7,7 @@ import {
   addDoc, 
   updateDoc, 
   deleteDoc, 
+  setDoc,
   query, 
   where, 
   orderBy, 
@@ -71,6 +72,13 @@ export async function registerUser(email: string, password: string, username: st
     username: username.toLowerCase(),
     email: email.toLowerCase(),
     role: 'user',
+    phone: '',
+    displayName: displayName || username,
+    bio: '',
+    avatar: '',
+    subaccountId: '',
+    mobileProvider: '',
+    createdAt: new Date().toISOString(),
   };
 }
 
@@ -101,7 +109,7 @@ export async function getCurrentUser() {
     avatar: userData?.avatar || '',
     subaccountId: userData?.subaccountId || '',
     mobileProvider: userData?.mobileProvider || '',
-    createdAt: userData?.createdAt?.toDate() || new Date(),
+    createdAt: userData?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
   };
 }
 
@@ -129,6 +137,7 @@ export async function updateUserProfile(updates: Partial<User>) {
     avatar: userData?.avatar,
     subaccountId: userData?.subaccountId,
     mobileProvider: userData?.mobileProvider,
+    createdAt: userData?.createdAt?.toDate ? userData.createdAt.toDate().toISOString() : new Date().toISOString(),
   };
 }
 
@@ -159,23 +168,26 @@ export async function getArtworks(filters?: {
   artworksQuery = query(artworksQuery, limit(50));
   
   const snapshot = await getDocs(artworksQuery);
-  return snapshot.docs.map(doc => ({
-    id: doc.id,
-    ...doc.data(),
-    createdAt: doc.data().createdAt?.toDate() || new Date(),
-    updatedAt: doc.data().updatedAt?.toDate() || new Date(),
+  return snapshot.docs.map(d => ({
+    id: d.id,
+    _id: d.id,
+    ...d.data(),
+    createdAt: d.data().createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    updatedAt: d.data().updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
   })) as Artwork[];
 }
 
 export async function getArtwork(id: string): Promise<Artwork> {
-  const doc = await getDoc(doc(db, 'artworks', id));
-  if (!doc.exists()) throw new Error('Artwork not found');
+  const artworkRef = doc(db, 'artworks', id);
+  const snap = await getDoc(artworkRef);
+  if (!snap.exists()) throw new Error('Artwork not found');
   
   return {
-    id: doc.id,
-    ...doc.data(),
-    createdAt: doc.data().createdAt?.toDate() || new Date(),
-    updatedAt: doc.data().updatedAt?.toDate() || new Date(),
+    id: snap.id,
+    _id: snap.id,
+    ...snap.data(),
+    createdAt: snap.data().createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    updatedAt: snap.data().updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
   } as Artwork;
 }
 
@@ -214,9 +226,10 @@ export async function createArtwork(data: {
   
   return {
     id: docRef.id,
+    _id: docRef.id,
     ...artworkData,
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   } as Artwork;
 }
 
@@ -248,9 +261,10 @@ export async function updateArtwork(id: string, updates: Partial<Artwork>): Prom
   const updatedDoc = await getDoc(doc(db, 'artworks', id));
   return {
     id: updatedDoc.id,
+    _id: updatedDoc.id,
     ...updatedDoc.data(),
-    createdAt: updatedDoc.data().createdAt?.toDate() || new Date(),
-    updatedAt: updatedDoc.data().updatedAt?.toDate() || new Date(),
+    createdAt: updatedDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    updatedAt: updatedDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
   } as Artwork;
 }
 
@@ -321,8 +335,8 @@ export async function createOrder(data: {
   return {
     id: docRef.id,
     ...orderData,
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   } as Order;
 }
 
@@ -343,31 +357,106 @@ export async function getOrders(filters?: {
   
   const snapshot = await getDocs(ordersQuery);
   
-  const orders = await Promise.all(snapshot.docs.map(async doc => {
-    const orderData = doc.data();
+  const orders = await Promise.all(snapshot.docs.map(async (d) => {
+    const orderData = d.data();
     const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
     const artistDoc = await getDoc(doc(db, 'users', orderData.artistId));
     
     return {
-      id: doc.id,
+      id: d.id,
       ...orderData,
-      artwork: artworkDoc.exists() ? { 
+      artworkId: artworkDoc.exists() ? { 
         id: artworkDoc.id, 
+        _id: artworkDoc.id,
         ...artworkDoc.data(),
-        createdAt: artworkDoc.data().createdAt?.toDate() || new Date(),
-        updatedAt: artworkDoc.data().updatedAt?.toDate() || new Date(),
-      } : null,
-      artist: artistDoc.exists() ? { 
+        createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+        updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+      } : orderData.artworkId,
+      artistId: artistDoc.exists() ? { 
         id: artistDoc.id, 
         ...artistDoc.data() 
-      } : null,
-      createdAt: orderData.createdAt?.toDate() || new Date(),
-      updatedAt: orderData.updatedAt?.toDate() || new Date(),
-      completedAt: orderData.completedAt?.toDate() || null,
+      } : orderData.artistId,
+      createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+      updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+      completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
     };
   }));
   
   return orders as Order[];
+}
+
+// Get orders where the current user is the artist (their sales).
+export async function getMySales(): Promise<Order[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  let ordersQuery = query(collection(db, 'orders'), where('artistId', '==', currentUser.uid));
+  ordersQuery = query(ordersQuery, orderBy('createdAt', 'desc'));
+  ordersQuery = query(ordersQuery, limit(50));
+  
+  const snapshot = await getDocs(ordersQuery);
+  
+  const orders = await Promise.all(snapshot.docs.map(async (d) => {
+    const orderData = d.data();
+    const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
+    const buyerDoc = await getDoc(doc(db, 'users', orderData.buyerId));
+    
+    return {
+      id: d.id,
+      ...orderData,
+      artworkId: artworkDoc.exists() ? { 
+        id: artworkDoc.id, 
+        _id: artworkDoc.id,
+        ...artworkDoc.data(),
+        createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+        updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+      } : orderData.artworkId,
+      buyerId: buyerDoc.exists() ? { 
+        id: buyerDoc.id, 
+        ...buyerDoc.data() 
+      } : orderData.buyerId,
+      createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+      updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+      completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
+    };
+  }));
+  
+  return orders as Order[];
+}
+
+// Get a single order by id. Accessible to the buyer or the artist on that order.
+export async function getOrder(id: string): Promise<Order> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  
+  const orderSnap = await getDoc(doc(db, 'orders', id));
+  if (!orderSnap.exists()) throw new Error('Order not found');
+  const orderData = orderSnap.data();
+  
+  if (orderData.buyerId !== currentUser.uid && orderData.artistId !== currentUser.uid) {
+    throw new Error('Access denied');
+  }
+  
+  const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
+  const buyerDoc = await getDoc(doc(db, 'users', orderData.buyerId));
+  const artistDoc = await getDoc(doc(db, 'users', orderData.artistId));
+  
+  return {
+    id: orderSnap.id,
+    ...orderData,
+    artworkId: artworkDoc.exists() ? {
+      id: artworkDoc.id,
+      _id: artworkDoc.id,
+      ...artworkDoc.data(),
+      createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+      updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+    } : orderData.artworkId,
+    buyerId: buyerDoc.exists() ? { id: buyerDoc.id, ...buyerDoc.data() } : orderData.buyerId,
+    artistId: artistDoc.exists() ? { id: artistDoc.id, ...artistDoc.data() } : orderData.artistId,
+    createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+    completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
+  } as Order;
 }
 
 // Mark order as paid (to be called after Momo payment completion)
@@ -481,6 +570,117 @@ export async function deleteFile(filePath: string): Promise<void> {
 
 // ==================== ADMIN ====================
 
+export async function getAdminStats(): Promise<{
+  users: number;
+  artists: number;
+  artworks: number;
+  totalCompleted: number;
+  totalSales: number;
+  totalCommission: number;
+  totalArtistEarnings: number;
+  series: { date: string; sales: number; commission: number }[];
+  recentOrders: {
+    id: string;
+    amount: number;
+    commission: number;
+    status: string;
+    createdAt: string;
+    artwork?: { _id?: string; title?: string } | null;
+    buyer?: { _id?: string; username?: string; email?: string } | null;
+    artist?: { _id?: string; username?: string; displayName?: string } | null;
+  }[];
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+
+  const usersSnap = await getDocs(collection(db, 'users'));
+  const users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const artistCount = users.filter((u: any) => u.role === 'artist').length;
+
+  const artworksSnap = await getDocs(collection(db, 'artworks'));
+
+  const completedQuery = query(collection(db, 'orders'), where('status', '==', 'paid'));
+  const completedSnap = await getDocs(completedQuery);
+
+  let totalSales = 0;
+  let totalCommission = 0;
+  let totalArtistEarnings = 0;
+  const salesByDay: Record<string, { sales: number; commission: number }> = {};
+
+  completedSnap.docs.forEach((d) => {
+    const o = d.data();
+    totalSales += o.amount || 0;
+    totalCommission += o.commission || 0;
+    totalArtistEarnings += o.artistEarnings || 0;
+    const dateKey = (o.createdAt?.toDate?.() || new Date()).toISOString().slice(0, 10);
+    if (!salesByDay[dateKey]) salesByDay[dateKey] = { sales: 0, commission: 0 };
+    salesByDay[dateKey].sales += o.amount || 0;
+    salesByDay[dateKey].commission += o.commission || 0;
+  });
+
+  const series = Object.entries(salesByDay)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-7)
+    .map(([date, v]) => ({ date, sales: v.sales, commission: v.commission }));
+
+  const recentQuery = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(10));
+  const recentSnap = await getDocs(recentQuery);
+
+  const recentOrders = await Promise.all(
+    recentSnap.docs.map(async (d) => {
+      const o = d.data();
+      const artworkDoc = o.artworkId ? await getDoc(doc(db, 'artworks', o.artworkId)) : null;
+      const buyerDoc = o.buyerId ? await getDoc(doc(db, 'users', o.buyerId)) : null;
+      const artistDoc = o.artistId ? await getDoc(doc(db, 'users', o.artistId)) : null;
+      return {
+        id: d.id,
+        amount: o.amount || 0,
+        commission: o.commission || 0,
+        status: o.status,
+        createdAt: o.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+        artwork: artworkDoc?.exists() ? { _id: artworkDoc.id, title: artworkDoc.data()?.title } : null,
+        buyer: buyerDoc?.exists() ? { _id: buyerDoc.id, username: buyerDoc.data()?.username, email: buyerDoc.data()?.email } : null,
+        artist: artistDoc?.exists() ? { _id: artistDoc.id, username: artistDoc.data()?.username, displayName: artistDoc.data()?.displayName } : null,
+      };
+    })
+  );
+
+  return {
+    users: users.length,
+    artists: artistCount,
+    artworks: artworksSnap.size,
+    totalCompleted: completedSnap.size,
+    totalSales,
+    totalCommission,
+    totalArtistEarnings,
+    series,
+    recentOrders,
+  };
+}
+
+export async function getAdminUsers(): Promise<
+  { _id: string; username: string; email: string; role: string; phone?: string; displayName?: string; bio?: string; avatar?: string; createdAt?: string }[]
+> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+
+  const usersSnap = await getDocs(collection(db, 'users'));
+  return usersSnap.docs.map((d) => {
+    const data = d.data();
+    return {
+      _id: d.id,
+      username: data.username,
+      email: data.email,
+      role: data.role,
+      phone: data.phone,
+      displayName: data.displayName,
+      bio: data.bio,
+      avatar: data.avatar,
+      createdAt: data.createdAt?.toDate?.().toISOString() || undefined,
+    };
+  });
+}
+
 export async function updateUserRole(userId: string, role: string): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not authenticated');
@@ -515,9 +715,4 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 export async function resetPassword(code: string, newPassword: string): Promise<void> {
   await confirmPasswordReset(auth, code, newPassword);
-}
-
-// Helper function for setDoc (not exported from firebase/firestore in v9)
-async function setDoc(docRef: any, data: any) {
-  await docRef.set(data);
 }

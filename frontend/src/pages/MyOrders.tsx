@@ -1,7 +1,7 @@
 // MyOrders.tsx - buyer's order history
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../api';
+import { getOrders } from '../firebase-services';
 import Spinner from '../components/Spinner';
 import { formatRWF, timeAgo } from '../components/format';
 import type { Artwork, Order, OrderStatus, User } from '../types';
@@ -13,16 +13,24 @@ interface Row {
 
 function StatusPill({ s }: { s: OrderStatus }): React.ReactElement {
   const map: Record<OrderStatus, string> = {
-    pending: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    pending_payment: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    paid: 'border-sky-400/40 text-sky-300 bg-sky-400/10',
     completed: 'border-emerald-400/40 text-emerald-300 bg-emerald-400/10',
     failed: 'border-red-400/40 text-red-300 bg-red-400/10',
     cancelled: 'border-kartz-line text-kartz-mute bg-black/40',
+  };
+  const label: Record<OrderStatus, string> = {
+    pending_payment: 'awaiting payment',
+    paid: 'paid',
+    completed: 'completed',
+    failed: 'failed',
+    cancelled: 'cancelled',
   };
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border ${map[s]}`}
     >
-      {s}
+      {label[s]}
     </span>
   );
 }
@@ -41,8 +49,7 @@ export default function MyOrders(): React.ReactElement {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await api.get<{ items: Order[] }>('/orders/mine');
-        const items = data.items || [];
+        const items = await getOrders();
         if (!cancelled) setRows(items.map((o) => ({ order: o, art: artFrom(o) })));
       } catch {
         if (!cancelled) setErr('could not load your orders');

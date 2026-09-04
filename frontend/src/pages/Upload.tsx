@@ -1,9 +1,9 @@
 // Upload.tsx - artist/admin uploads an image, then creates an Artwork.
-// Drag/drop OR file input. 8MB limit matches the backend.
+// Drag/drop OR file input. 8MB limit.
 import React, { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { UploadCloud, Image as ImageIcon, Check } from 'lucide-react';
-import api, { uploadImage } from '../api';
+import { uploadFile, createArtwork } from '../firebase-services';
 import Spinner from '../components/Spinner';
 import { CATEGORIES, type ArtCategory } from '../types';
 
@@ -68,9 +68,9 @@ export default function Upload(): React.ReactElement {
     setBusy(true);
     try {
       setStep('uploading');
-      const { url } = await uploadImage(file);
+      const url = await uploadFile(file, 'artwork');
       setStep('creating');
-      const { data } = await api.post<{ artwork: { _id: string } }>('/artworks', {
+      const artwork = await createArtwork({
         title: title.trim(),
         description: description.trim(),
         price: Math.round(priceNum),
@@ -78,10 +78,10 @@ export default function Upload(): React.ReactElement {
         imageUrl: url,
       });
       setStep('done');
-      nav(`/art/${data.artwork._id}`, { replace: true });
+      nav(`/art/${artwork._id}`, { replace: true });
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      setErr(ax?.response?.data?.error || 'upload failed');
+      const error = e2 as { message?: string };
+      setErr(error?.message || 'upload failed');
       setStep('pick');
     } finally {
       setBusy(false);

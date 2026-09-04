@@ -1,7 +1,8 @@
 // Admin.tsx - stats dashboard + user role management
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Users, Palette, BarChart3, TrendingUp, ShoppingBag, Wallet } from 'lucide-react';
-import api from '../api';
+import { getAdminStats, getAdminUsers, updateUserRole } from '../firebase-services';
 import Spinner from '../components/Spinner';
 import { formatRWF, timeAgo } from '../components/format';
 import {
@@ -50,16 +51,24 @@ function artistRef(o: AdminRecentOrder): string {
 
 function StatusPill({ s }: { s: OrderStatus }): React.ReactElement {
   const map: Record<OrderStatus, string> = {
-    pending: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    pending_payment: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    paid: 'border-sky-400/40 text-sky-300 bg-sky-400/10',
     completed: 'border-emerald-400/40 text-emerald-300 bg-emerald-400/10',
     failed: 'border-red-400/40 text-red-300 bg-red-400/10',
     cancelled: 'border-kartz-line text-kartz-mute bg-black/40',
+  };
+  const label: Record<OrderStatus, string> = {
+    pending_payment: 'awaiting payment',
+    paid: 'paid',
+    completed: 'completed',
+    failed: 'failed',
+    cancelled: 'cancelled',
   };
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border ${map[s]}`}
     >
-      {s}
+      {label[s]}
     </span>
   );
 }
@@ -100,12 +109,12 @@ export default function Admin(): React.ReactElement {
     (async () => {
       try {
         const [statsRes, usersRes] = await Promise.all([
-          api.get<AdminStats>('/admin/stats'),
-          api.get<{ items: AdminUser[] }>('/admin/users'),
+          getAdminStats(),
+          getAdminUsers(),
         ]);
         if (cancelled) return;
-        setStats(statsRes.data);
-        setUsers(usersRes.data.items || []);
+        setStats(statsRes as unknown as AdminStats);
+        setUsers((usersRes as unknown as AdminUser[]) || []);
       } catch {
         if (!cancelled) setErr('could not load admin data');
       } finally {
@@ -122,16 +131,13 @@ export default function Admin(): React.ReactElement {
     setUpdateErr('');
     setUpdatingId(u._id);
     try {
-      const { data } = await api.put<{ user: AdminUser }>(
-        `/admin/users/${u._id}/role`,
-        { role }
-      );
+      await updateUserRole(u._id, role);
       setUsers((cur) =>
-        cur.map((x) => (x._id === u._id ? { ...x, ...data.user } : x))
+        cur.map((x) => (x._id === u._id ? { ...x, role } : x))
       );
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      setUpdateErr(ax?.response?.data?.error || 'role change failed');
+      const error = e2 as { message?: string };
+      setUpdateErr(error?.message || 'role change failed');
     } finally {
       setUpdatingId('');
     }

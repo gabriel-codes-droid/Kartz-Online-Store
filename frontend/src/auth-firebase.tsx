@@ -44,7 +44,7 @@ async function firebaseUserToAppUser(firebaseUser: FirebaseUser): Promise<User> 
     avatar: userData?.avatar || '',
     subaccountId: userData?.subaccountId || '',
     mobileProvider: userData?.mobileProvider || '',
-    createdAt: userData?.createdAt?.toDate() || new Date(),
+    createdAt: userData?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
   };
 }
 

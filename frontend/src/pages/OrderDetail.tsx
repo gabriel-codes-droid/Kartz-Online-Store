@@ -1,23 +1,31 @@
-// OrderDetail.tsx - single order, status panel, verify CTA
+// OrderDetail.tsx - single order, status panel, refresh CTA
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import api from '../api';
+import { getOrder } from '../firebase-services';
 import Spinner from '../components/Spinner';
 import { formatRWF, timeAgo } from '../components/format';
 import type { Artwork, Order, OrderStatus, User } from '../types';
 
 function StatusPill({ s }: { s: OrderStatus }): React.ReactElement {
   const map: Record<OrderStatus, string> = {
-    pending: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    pending_payment: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
+    paid: 'border-sky-400/40 text-sky-300 bg-sky-400/10',
     completed: 'border-emerald-400/40 text-emerald-300 bg-emerald-400/10',
     failed: 'border-red-400/40 text-red-300 bg-red-400/10',
     cancelled: 'border-kartz-line text-kartz-mute bg-black/40',
+  };
+  const label: Record<OrderStatus, string> = {
+    pending_payment: 'awaiting payment',
+    paid: 'paid',
+    completed: 'completed',
+    failed: 'failed',
+    cancelled: 'cancelled',
   };
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border ${map[s]}`}
     >
-      {s}
+      {label[s]}
     </span>
   );
 }
@@ -51,8 +59,9 @@ export default function OrderDetail(): React.ReactElement {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await api.get<{ order: Order }>(`/orders/${id}`);
-        if (!cancelled) setOrder(data.order);
+        if (!id) throw new Error('missing order id');
+        const found = await getOrder(id);
+        if (!cancelled) setOrder(found);
       } catch {
         if (!cancelled) setErr('order not found');
       } finally {
@@ -64,17 +73,20 @@ export default function OrderDetail(): React.ReactElement {
     };
   }, [id]);
 
-  async function verify(): Promise<void> {
+  async function refreshStatus(): Promise<void> {
     if (!order) return;
     setVerifying(true);
     setVerifyMsg('');
     try {
-      const { data } = await api.get<{ order: Order }>(`/orders/${order.id}/verify`);
-      setOrder(data.order);
-      setVerifyMsg('checked the payment provider.');
-    } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      setVerifyMsg(ax?.response?.data?.error || 'could not check status');
+      const fresh = await getOrder(order.id);
+      setOrder(fresh);
+      setVerifyMsg(
+        fresh.status === order.status
+          ? 'no change yet — momo can take a minute to confirm.'
+          : 'status updated.'
+      );
+    } catch {
+      setVerifyMsg('could not check status');
     } finally {
       setVerifying(false);
     }
@@ -169,12 +181,12 @@ export default function OrderDetail(): React.ReactElement {
           <p className="text-right">{formatRWF(order.artistEarnings)}</p>
           <p className="text-kartz-mute">currency</p>
           <p className="text-right">{order.currency}</p>
-          <p className="text-kartz-mute">tx ref</p>
-          <p className="text-right text-xs break-all">{order.txRef}</p>
-          {order.flwRef && (
+          <p className="text-kartz-mute">order ref</p>
+          <p className="text-right text-xs break-all">{order.orderRef}</p>
+          {order.paymentDetails?.transId && (
             <>
-              <p className="text-kartz-mute">flutterwave ref</p>
-              <p className="text-right text-xs break-all">{order.flwRef}</p>
+              <p className="text-kartz-mute">momo transaction id</p>
+              <p className="text-right text-xs break-all">{order.paymentDetails.transId}</p>
             </>
           )}
           {order.completedAt && (
@@ -188,29 +200,19 @@ export default function OrderDetail(): React.ReactElement {
         </div>
       </div>
 
-      {order.status === 'pending' && (
+      {order.status === 'pending_payment' && (
         <div className="kz-card p-5 border-kartz-amber/40">
           <h2 className="font-display text-lg mb-2 text-kartz-amber">
             awaiting mobile-money confirmation
           </h2>
           <p className="text-sm text-kartz-mute mb-4">
-            we created a flutterwave charge for{' '}
+            we created a momo charge for{' '}
             <span className="text-kartz-cream">{order.customerPhone}</span>. approve
             the prompt on your phone, then come back and check the status.
           </p>
           <div className="flex flex-wrap gap-3">
-            {order.paymentLink && (
-              <a
-                href={order.paymentLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="kz-btn"
-              >
-                complete payment on phone
-              </a>
-            )}
             <button
-              onClick={verify}
+              onClick={refreshStatus}
               disabled={verifying}
               className="kz-btn-ghost"
             >
@@ -245,7 +247,7 @@ export default function OrderDetail(): React.ReactElement {
             payment failed
           </h2>
           <p className="text-sm text-kartz-mute">
-            {order.errorMessage || 'the mobile money charge was rejected.'}
+            {order.paymentDetails?.reason || 'the mobile money charge was rejected.'}
           </p>
         </div>
       )}
