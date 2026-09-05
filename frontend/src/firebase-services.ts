@@ -174,7 +174,7 @@ export async function getArtworks(filters?: {
     ...d.data(),
     createdAt: d.data().createdAt?.toDate?.().toISOString() || new Date().toISOString(),
     updatedAt: d.data().updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-  })) as Artwork[];
+  })) as unknown as Artwork[];
 }
 
 export async function getArtwork(id: string): Promise<Artwork> {
@@ -188,7 +188,7 @@ export async function getArtwork(id: string): Promise<Artwork> {
     ...snap.data(),
     createdAt: snap.data().createdAt?.toDate?.().toISOString() || new Date().toISOString(),
     updatedAt: snap.data().updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-  } as Artwork;
+  } as unknown as Artwork;
 }
 
 export async function createArtwork(data: {
@@ -265,7 +265,7 @@ export async function updateArtwork(id: string, updates: Partial<Artwork>): Prom
     ...updatedDoc.data(),
     createdAt: updatedDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
     updatedAt: updatedDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-  } as Artwork;
+  } as unknown as Artwork;
 }
 
 export async function deleteArtwork(id: string): Promise<void> {
@@ -382,7 +382,7 @@ export async function getOrders(filters?: {
     };
   }));
   
-  return orders as Order[];
+  return orders as unknown as Order[];
 }
 
 // Get orders where the current user is the artist (their sales).
@@ -421,7 +421,7 @@ export async function getMySales(): Promise<Order[]> {
     };
   }));
   
-  return orders as Order[];
+  return orders as unknown as Order[];
 }
 
 // Get a single order by id. Accessible to the buyer or the artist on that order.
@@ -456,7 +456,7 @@ export async function getOrder(id: string): Promise<Order> {
     createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
     updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
     completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
-  } as Order;
+  } as unknown as Order;
 }
 
 // Mark order as paid (to be called after Momo payment completion)
