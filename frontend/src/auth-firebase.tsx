@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { registerUser, loginUser as firebaseLogin, logoutUser as firebaseLogout, getCurrentUser, updateUserProfile, updateUserRole } from './firebase-services';
+import { registerUser, loginUser as firebaseLogin, logoutUser as firebaseLogout, getCurrentUser, updateUserProfile, becomeArtist } from './firebase-services';
 import type { SignupPayload, UpgradePayload, User } from './types';
 
 export interface AuthContextValue {
@@ -100,10 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function upgradeToArtist(payload: UpgradePayload): Promise<User> {
-    const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error('Not authenticated');
-    
-    await updateUserRole(currentUser.uid, 'artist');
+    await becomeArtist(payload);
     
     const appUser = await refresh();
     if (!appUser) throw new Error('Failed to refresh user data');

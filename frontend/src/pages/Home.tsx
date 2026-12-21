@@ -1,243 +1,168 @@
+// Home.tsx - landing page: hero, search, newest work, how the money splits
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  BadgeCheck,
-  Palette,
-  Search,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
-import api from '../api';
-import ArtCard from '../components/ArtCard';
-import Spinner from '../components/Spinner';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Search } from 'lucide-react';
+import { getCatalogue } from '../firebase-services';
+import ArtCard, { ArtGrid, ArtGridSkeleton } from '../components/ArtCard';
+import ArtImage from '../components/ArtImage';
+import Pattern from '../components/Pattern';
+import Seo from '../components/Seo';
+import { artistOf, formatRWF } from '../components/format';
 import { useAuth } from '../auth-firebase';
-import type { Artwork } from '../types';
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, SITE_NAME, SITE_URL } from '../site.config';
+import { CATEGORIES, type Artwork } from '../types';
 
-// Rotating variants for the curated gallery wall.
-// Index 0 always gets the hero frame, then we cycle through tall/wide/square.
-const variants: Array<'hero' | 'tall' | 'wide' | 'square' | 'short'> = [
-  'hero',
-  'tall',
-  'wide',
-  'square',
-  'square',
-  'short',
-  'wide',
-  'square',
-];
+const SITE_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', name: SITE_NAME, url: `${SITE_URL}/` },
+    {
+      '@type': 'Organization',
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/favicon.svg`,
+      description: DEFAULT_DESCRIPTION,
+    },
+  ],
+};
 
 export default function Home(): React.ReactElement {
   const { user } = useAuth();
+  const nav = useNavigate();
   const [items, setItems] = useState<Artwork[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [err, setErr] = useState<string>('');
+  const [q, setQ] = useState<string>('');
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get<{ items: Artwork[] }>('/artworks', {
-          params: { sort: 'newest' },
-        });
-        if (!cancelled) setItems((data.items || []).slice(0, 8));
-      } catch {
-        if (!cancelled) setErr('Could not load artworks.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    getCatalogue(9)
+      .then((list) => !cancelled && setItems(list))
+      .catch(() => !cancelled && setErr('Could not load artworks. Refresh the page to try again.'))
+      .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const sellLink = user
-    ? user.role === 'user'
-      ? '/become-artist'
-      : '/upload'
-    : '/signup';
+  const sellLink = !user ? '/signup' : user.role === 'user' ? '/become-artist' : '/upload';
+  const featured = items.find((a) => !a.sold && a.imageUrl);
+  const rest = items.filter((a) => a !== featured).slice(0, 8);
 
-  const sellLabel = user
-    ? user.role === 'user'
-      ? 'become an artist'
-      : 'upload artwork'
-    : 'sell on kartz';
+  function onSearch(e: React.FormEvent): void {
+    e.preventDefault();
+    const term = q.trim();
+    nav(term ? `/explore?q=${encodeURIComponent(term)}` : '/explore');
+  }
 
   return (
-    <div className="relative">
-      {/* === Hero: editorial dark gallery wall === */}
-      <section className="relative overflow-hidden border-b border-kartz-line">
-        {/* warm gallery glow + faint film grain (texture is on body::before) */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(1100px 600px at 18% 8%, rgba(232,184,106,0.14), transparent 55%), radial-gradient(900px 500px at 88% 95%, rgba(139,58,47,0.10), transparent 60%)',
-            }}
-          />
-          {/* corner ornamental marks — frame hooks */}
-          <div className="absolute top-8 left-8 w-12 h-12 border-t border-l border-kartz-amber/30" />
-          <div className="absolute top-8 right-8 w-12 h-12 border-t border-r border-kartz-amber/30" />
-          <div className="absolute bottom-8 left-8 w-12 h-12 border-b border-l border-kartz-amber/30" />
-          <div className="absolute bottom-8 right-8 w-12 h-12 border-b border-r border-kartz-amber/30" />
-          {/* faint "ART · RWANDA" stamp */}
-          <div className="hidden md:block absolute top-1/2 right-6 -rotate-90 origin-right font-mono text-[10px] tracking-[0.4em] text-kartz-amber/30">
-            EST. MMXXVI · KIGALI — WORLDWIDE
+    <>
+      <Seo title={DEFAULT_TITLE} description={DEFAULT_DESCRIPTION} jsonLd={SITE_LD} />
+
+      <section className="grid lg:grid-cols-2 border-b border-line">
+        <div className="px-4 sm:px-6 lg:pl-8 lg:pr-12 py-12 sm:py-16 lg:py-20 flex flex-col justify-center w-full max-w-[40rem] lg:ml-auto">
+          <h1 className="font-display text-[2.6rem] leading-[1.02] sm:text-6xl xl:text-7xl font-extrabold tracking-tight">
+            Original art from Rwanda.
+          </h1>
+          <p className="mt-5 text-lg text-mute max-w-md">
+            Buy paintings, drawings, photography and sculpture straight from the artists who made them.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to="/explore" className="kz-btn text-base px-6 py-3" data-track="hero_browse">
+              Browse art
+            </Link>
+            <Link to={sellLink} className="kz-btn-ghost text-base px-6 py-3" data-track="hero_sell">
+              Sell your art
+            </Link>
           </div>
         </div>
 
-        <div className="relative max-w-6xl mx-auto px-4 py-16 md:py-24">
-          <div className="max-w-4xl">
-            <span className="kz-eyebrow mb-6">kartz · the open wall</span>
-
-            <h1 className="font-display text-5xl sm:text-6xl md:text-7xl lg:text-8xl leading-[0.95] tracking-tight">
-              <span className="block">Collect</span>
-              <span className="block italic text-kartz-amber">bold art</span>
-              <span className="block">from independent</span>
-              <span className="block italic">artists.</span>
-            </h1>
-
-            <p className="font-display italic text-kartz-mute mt-7 max-w-2xl text-lg sm:text-xl leading-relaxed">
-              A curated marketplace for original works — from the studios of
-              Rwanda to collectors worldwide. Secure checkout by card or mobile
-              money. <span className="text-kartz-cream not-italic font-body text-base sm:text-base font-normal">Artists keep 95% of every sale.</span>
-            </p>
-
-            {/* Search bar — styled like a museum info card */}
-            <div className="mt-9 max-w-3xl kz-card p-3 flex flex-col sm:flex-row gap-3">
-              <div className="flex flex-1 items-center gap-3 px-3 py-2">
-                <Search size={20} className="text-kartz-amber shrink-0" />
-                <span className="text-sm sm:text-base text-kartz-mute italic font-display">
-                  search the collection — artists, mediums, movements...
+        <div className="relative h-64 sm:h-80 lg:h-[min(620px,calc(100dvh-65px))]">
+          {featured ? (
+            <Link to={`/art/${featured._id}`} data-track="hero_featured" className="group block h-full">
+              <ArtImage src={featured.imageUrl} alt={featured.title} eager className="w-full h-full object-cover" />
+              <span className="absolute left-0 bottom-0 max-w-full bg-paper text-ink px-5 py-3">
+                <span className="block font-semibold truncate group-hover:text-accent">{featured.title}</span>
+                <span className="block text-sm text-mute">
+                  {[artistOf(featured).name, formatRWF(featured.price)].filter(Boolean).join(', ')}
                 </span>
-              </div>
-              <Link to="/explore" className="kz-btn rounded-xl">
-                enter the gallery <ArrowRight size={16} className="ml-1" />
-              </Link>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link to={sellLink} className="kz-btn-ghost rounded-xl">
-                {sellLabel}
-              </Link>
-              <span className="inline-flex items-center gap-2 text-sm text-kartz-mute px-1 italic font-display">
-                <ShieldCheck size={16} className="text-kartz-amber" /> secure
-                escrow checkout
               </span>
-            </div>
-          </div>
-
-          {/* Stats — as a museum wall plaque, not SaaS tiles */}
-          <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="kz-stat-block">
-              <TrendingUp size={16} className="text-kartz-amber mb-3" />
-              <div className="kz-stat-block-value">95%</div>
-              <div className="kz-stat-block-label">to the artist</div>
-            </div>
-            <div className="kz-stat-block">
-              <Palette size={16} className="text-kartz-amber mb-3" />
-              <div className="kz-stat-block-value">1.2k+</div>
-              <div className="kz-stat-block-label">works hung</div>
-            </div>
-            <div className="kz-stat-block">
-              <Users size={16} className="text-kartz-amber mb-3" />
-              <div className="kz-stat-block-value">38</div>
-              <div className="kz-stat-block-label">verified artists</div>
-            </div>
-            <div className="kz-stat-block">
-              <ShoppingBag size={16} className="text-kartz-amber mb-3" />
-              <div className="kz-stat-block-value">3</div>
-              <div className="kz-stat-block-label">payment rails</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* === The Wall: asymmetric curated gallery === */}
-      <section className="max-w-6xl mx-auto px-4 py-14 md:py-20">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
-          <div>
-            <span className="kz-eyebrow mb-3">now exhibiting</span>
-            <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-medium text-kartz-cream leading-[1.05] mt-2">
-              Fresh <span className="italic text-kartz-amber">on the wall</span>
-            </h2>
-            <p className="font-display italic text-kartz-mute mt-3 text-sm sm:text-base max-w-lg">
-              New pieces from verified artists, hung this week. Tap any frame
-              for provenance, dimensions and the story behind the work.
-            </p>
-          </div>
-          <Link
-            to="/explore"
-            className="font-mono text-[10px] tracking-[0.28em] uppercase text-kartz-amber hover:text-kartz-cream inline-flex items-center gap-2 shrink-0 border-b border-kartz-amber/40 hover:border-kartz-cream pb-1 self-start sm:self-end transition"
-          >
-            view full catalogue <ArrowRight size={12} />
-          </Link>
-        </div>
-
-        {loading && (
-          <div className="p-10 flex justify-center">
-            <Spinner size={20} />
-          </div>
-        )}
-
-        {err && <p className="text-kartz-oxblood text-sm">{err}</p>}
-
-        {!loading && !err && (
-          items.length === 0 ? (
-            <div className="kz-empty kz-card">
-              <BadgeCheck size={22} className="text-kartz-amber mx-auto mb-2" />
-              <p>The wall is empty for now. Check back soon.</p>
-              <Link to="/explore" className="text-kartz-amber hover:underline text-sm mt-2 inline-block font-mono tracking-widest uppercase text-[10px]">
-                browse the full catalogue
-              </Link>
-            </div>
+            </Link>
           ) : (
-            <div className="kz-gallery">
-              {items.map((a, i) => (
-                <ArtCard
-                  key={a._id}
-                  art={a}
-                  index={i}
-                  variant={variants[i % variants.length]}
-                />
-              ))}
-            </div>
-          )
-        )}
+            <Pattern size={206} />
+          )}
+        </div>
       </section>
 
-      {/* === Curators note: a final quiet footer-line of editorial copy === */}
-      <section className="max-w-6xl mx-auto px-4 pb-16">
-        <div className="kz-divider mb-10" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 font-display italic text-kartz-mute text-sm leading-relaxed">
-          <div>
-            <span className="kz-eyebrow not-italic mb-2">curated</span>
-            <p className="mt-3">
-              Every piece on Kartz is uploaded by a verified artist. We don't
-              stock prints, dropship or run bots.
-            </p>
-          </div>
-          <div>
-            <span className="kz-eyebrow not-italic mb-2">paid fairly</span>
-            <p className="mt-3">
-              95% goes to the artist on the first sale. We take 5% to keep the
-              wall lit, the escrow safe, and the payments moving.
-            </p>
-          </div>
-          <div>
-            <span className="kz-eyebrow not-italic mb-2">delivered</span>
-            <p className="mt-3">
-              Ships from the artist's studio, tracked, insured, signed on the
-              back. The story travels with the work.
-            </p>
+      <section aria-label="Find art" className="border-b border-line bg-panel">
+        <div className="kz-page py-6 flex flex-col lg:flex-row lg:items-center gap-4">
+          <form onSubmit={onSearch} role="search" className="flex flex-1">
+            <label htmlFor="home-search" className="sr-only">Search by title or artist</label>
+            <input
+              id="home-search"
+              type="search"
+              className="kz-input border-r-0"
+              placeholder="Search by title or artist"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <button type="submit" className="kz-btn px-4" aria-label="Search" data-track="home_search">
+              <Search size={18} />
+            </button>
+          </form>
+          <div className="flex gap-2 overflow-x-auto -mx-4 px-4 lg:mx-0 lg:px-0">
+            {CATEGORIES.filter((c) => c !== 'other').map((c) => (
+              <Link key={c} to={`/explore?category=${c}`} className="kz-chip shrink-0">{c}</Link>
+            ))}
           </div>
         </div>
       </section>
-    </div>
+
+      <section className="kz-page py-16 md:py-20">
+        <div className="flex items-end justify-between gap-4 mb-8">
+          <h2 className="kz-title">New on Kartz</h2>
+          {rest.length > 0 && (
+            <Link to="/explore" className="kz-link inline-flex items-center gap-1.5 shrink-0">
+              See all <ArrowRight size={16} />
+            </Link>
+          )}
+        </div>
+
+        {loading && <ArtGridSkeleton />}
+        {err && <p className="text-bad" role="alert">{err}</p>}
+        {!loading && !err && rest.length > 0 && (
+          <ArtGrid>
+            {rest.map((a) => <ArtCard key={a._id} art={a} />)}
+          </ArtGrid>
+        )}
+        {!loading && !err && rest.length === 0 && (
+          <div className="kz-card p-8 sm:p-12 max-w-2xl">
+            <p className="text-xl font-semibold">
+              {featured ? 'That is everything for now.' : 'The first artworks are on their way.'}
+            </p>
+            <p className="mt-2 text-mute">
+              Are you an artist? List your work now and it will be shown here at the top of the page.
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section className="border-y border-line bg-panel">
+        <div className="kz-page py-16 md:py-20">
+          <h2 className="kz-title">Artists keep 95%</h2>
+          <p className="kz-sub max-w-xl">When a piece sells for 100,000 RWF, this is where the money goes.</p>
+          <div className="mt-8 flex h-24 sm:h-28">
+            <div className="flex-1 bg-ink text-paper p-4 flex flex-col justify-end">
+              <span className="font-display text-2xl sm:text-4xl font-extrabold tabular-nums">95,000 RWF</span>
+              <span className="text-sm">to the artist</span>
+            </div>
+            <div className="w-[5%] bg-accent" aria-hidden="true" />
+          </div>
+          <p className="mt-2 text-sm text-right">
+            <strong className="tabular-nums">5,000 RWF</strong> to run Kartz
+          </p>
+        </div>
+      </section>
+    </>
   );
 }

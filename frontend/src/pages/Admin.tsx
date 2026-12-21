@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom';
 import { Users, Palette, BarChart3, TrendingUp, ShoppingBag, Wallet } from 'lucide-react';
 import { getAdminStats, getAdminUsers, updateUserRole } from '../firebase-services';
 import Spinner from '../components/Spinner';
+import StatusPill from '../components/StatusPill';
 import { formatRWF, timeAgo } from '../components/format';
 import {
   type AdminRecentOrder,
   type AdminSeriesPoint,
   type AdminStats,
   type AdminUser,
-  type OrderStatus,
   type Role,
 } from '../types';
 import {
@@ -49,30 +49,6 @@ function artistRef(o: AdminRecentOrder): string {
   return '—';
 }
 
-function StatusPill({ s }: { s: OrderStatus }): React.ReactElement {
-  const map: Record<OrderStatus, string> = {
-    pending_payment: 'border-kartz-amber/40 text-kartz-amber bg-kartz-amber/10',
-    paid: 'border-sky-400/40 text-sky-300 bg-sky-400/10',
-    completed: 'border-emerald-400/40 text-emerald-300 bg-emerald-400/10',
-    failed: 'border-red-400/40 text-red-300 bg-red-400/10',
-    cancelled: 'border-kartz-line text-kartz-mute bg-black/40',
-  };
-  const label: Record<OrderStatus, string> = {
-    pending_payment: 'awaiting payment',
-    paid: 'paid',
-    completed: 'completed',
-    failed: 'failed',
-    cancelled: 'cancelled',
-  };
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border ${map[s]}`}
-    >
-      {label[s]}
-    </span>
-  );
-}
-
 function KpiTile({
   label,
   value,
@@ -88,7 +64,7 @@ function KpiTile({
     <div className="kz-kpi">
       <div className="flex items-center justify-between">
         <p className="kz-kpi-label">{label}</p>
-        {icon && <span className="text-kartz-amber opacity-70">{icon}</span>}
+        {icon && <span className="text-accent opacity-70">{icon}</span>}
       </div>
       <p className="kz-kpi-value">{value}</p>
       {sub && <p className="kz-kpi-sub">{sub}</p>}
@@ -116,7 +92,7 @@ export default function Admin(): React.ReactElement {
         setStats(statsRes as unknown as AdminStats);
         setUsers((usersRes as unknown as AdminUser[]) || []);
       } catch {
-        if (!cancelled) setErr('could not load admin data');
+        if (!cancelled) setErr('Could not load admin data');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -137,7 +113,7 @@ export default function Admin(): React.ReactElement {
       );
     } catch (e2) {
       const error = e2 as { message?: string };
-      setUpdateErr(error?.message || 'role change failed');
+      setUpdateErr(error?.message || 'Role change failed');
     } finally {
       setUpdatingId('');
     }
@@ -150,7 +126,7 @@ export default function Admin(): React.ReactElement {
       </div>
     );
   }
-  if (err) return <div className="p-10 text-red-400">{err}</div>;
+  if (err) return <div className="p-10 text-bad">{err}</div>;
   if (!stats) return <></>;
 
   const series: ChartPoint[] = (stats.series || []).map(
@@ -161,30 +137,29 @@ export default function Admin(): React.ReactElement {
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8 kz-fade-up">
-      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
-      <div className="mt-4">
-        <h1 className="kz-section-title text-3xl">admin</h1>
-        <p className="kz-section-sub">marketplace overview and user management.</p>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+            <div className="mt-4">
+        <h1 className="kz-title">Admin</h1>
+        <p className="kz-sub">Marketplace overview and user management.</p>
       </div>
 
       <div className="kz-kpi-grid">
-        <KpiTile label="users" value={stats.users} icon={<Users size={14} />} />
-        <KpiTile label="artists" value={stats.artists} icon={<Palette size={14} />} />
-        <KpiTile label="artworks" value={stats.artworks} icon={<BarChart3 size={14} />} />
+        <KpiTile label="Users" value={stats.users} icon={<Users size={14} />} />
+        <KpiTile label="Artists" value={stats.artists} icon={<Palette size={14} />} />
+        <KpiTile label="Artworks" value={stats.artworks} icon={<BarChart3 size={14} />} />
         <KpiTile
-          label="total sales"
+          label="Total sales"
           value={formatRWF(stats.totalSales)}
           icon={<TrendingUp size={14} />}
         />
         <KpiTile
-          label="platform commission"
+          label="Platform commission"
           value={formatRWF(stats.totalCommission)}
           icon={<Wallet size={14} />}
           sub="5% of every sale"
         />
         <KpiTile
-          label="orders completed"
+          label="Orders completed"
           value={stats.totalCompleted}
           icon={<ShoppingBag size={14} />}
         />
@@ -192,8 +167,8 @@ export default function Admin(): React.ReactElement {
 
       <div className="kz-card p-5">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="kz-section-title text-lg">sales · last 7 days</h2>
-          <span className="text-xs text-kartz-mute">rwf</span>
+          <h2 className="font-display text-xl font-bold">Sales, last 7 days with orders</h2>
+          <span className="text-xs text-mute">RWF</span>
         </div>
         <div className="w-full h-64">
           <ResponsiveContainer width="100%" height="100%">
@@ -205,9 +180,9 @@ export default function Admin(): React.ReactElement {
               <Line
                 type="monotone"
                 dataKey="sales"
-                stroke="#00ffff"
+                stroke="rgb(var(--accent))"
                 strokeWidth={2}
-                dot={{ r: 3, fill: '#00ffff' }}
+                dot={{ r: 3, fill: 'rgb(var(--accent))' }}
                 activeDot={{ r: 5 }}
               />
             </LineChart>
@@ -216,40 +191,40 @@ export default function Admin(): React.ReactElement {
       </div>
 
       <div className="kz-card p-5">
-        <h2 className="kz-section-title text-lg mb-3">recent orders</h2>
+        <h2 className="font-display text-xl font-bold mb-3">Recent orders</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-kartz-mute text-left">
+            <thead className="text-mute text-left">
               <tr>
-                <th className="py-2 pr-4">artwork</th>
-                <th className="py-2 pr-4">buyer</th>
-                <th className="py-2 pr-4">artist</th>
-                <th className="py-2 pr-4 text-right">amount</th>
-                <th className="py-2 pr-4 text-right">commission</th>
-                <th className="py-2 pr-4">status</th>
-                <th className="py-2">when</th>
+                <th className="py-2 pr-4">Artwork</th>
+                <th className="py-2 pr-4">Buyer</th>
+                <th className="py-2 pr-4">Artist</th>
+                <th className="py-2 pr-4 text-right">Amount</th>
+                <th className="py-2 pr-4 text-right">Commission</th>
+                <th className="py-2 pr-4">Status</th>
+                <th className="py-2">When</th>
               </tr>
             </thead>
             <tbody>
               {(stats.recentOrders || []).map((o) => (
-                <tr key={o.id} className="border-t border-kartz-line">
+                <tr key={o.id} className="border-t border-line">
                   <td className="py-2 pr-4">{orderRef(o)}</td>
                   <td className="py-2 pr-4">{buyerRef(o)}</td>
                   <td className="py-2 pr-4">{artistRef(o)}</td>
-                  <td className="py-2 pr-4 text-right text-kartz-amber">
+                  <td className="py-2 pr-4 text-right text-accent">
                     {formatRWF(o.amount)}
                   </td>
                   <td className="py-2 pr-4 text-right">{formatRWF(o.commission)}</td>
                   <td className="py-2 pr-4">
                     <StatusPill s={o.status} />
                   </td>
-                  <td className="py-2 text-xs text-kartz-mute">{timeAgo(o.createdAt)}</td>
+                  <td className="py-2 text-xs text-mute">{timeAgo(o.createdAt)}</td>
                 </tr>
               ))}
               {(!stats.recentOrders || stats.recentOrders.length === 0) && (
                 <tr>
-                  <td className="py-4 text-kartz-mute" colSpan={7}>
-                    no orders yet.
+                  <td className="py-4 text-mute" colSpan={7}>
+                    No orders yet.
                   </td>
                 </tr>
               )}
@@ -259,23 +234,23 @@ export default function Admin(): React.ReactElement {
       </div>
 
       <div className="kz-card p-5">
-        <h2 className="kz-section-title text-lg mb-3">users</h2>
-        {updateErr && <p className="text-sm text-red-400 mb-2">{updateErr}</p>}
+        <h2 className="font-display text-xl font-bold mb-3">Users</h2>
+        {updateErr && <p className="text-sm text-bad mb-2">{updateErr}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-kartz-mute text-left">
+            <thead className="text-mute text-left">
               <tr>
-                <th className="py-2 pr-4">username</th>
-                <th className="py-2 pr-4">email</th>
-                <th className="py-2 pr-4">role</th>
-                <th className="py-2">change</th>
+                <th className="py-2 pr-4">Username</th>
+                <th className="py-2 pr-4">Email</th>
+                <th className="py-2 pr-4">Role</th>
+                <th className="py-2">Change</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u._id} className="border-t border-kartz-line">
+                <tr key={u._id} className="border-t border-line">
                   <td className="py-2 pr-4">{u.username}</td>
-                  <td className="py-2 pr-4 text-kartz-mute">{u.email}</td>
+                  <td className="py-2 pr-4 text-mute">{u.email}</td>
                   <td className="py-2 pr-4">
                     <span className="kz-pill">{u.role}</span>
                   </td>
@@ -286,9 +261,9 @@ export default function Admin(): React.ReactElement {
                       disabled={updatingId === u._id}
                       onChange={(e) => changeRole(u, e.target.value as Role)}
                     >
-                      <option value="user">user</option>
-                      <option value="artist">artist</option>
-                      <option value="admin">admin</option>
+                      <option value="user">User</option>
+                      <option value="artist">Artist</option>
+                      <option value="admin">Admin</option>
                     </select>
                     {updatingId === u._id && (
                       <span className="ml-2 inline-block align-middle">
@@ -300,8 +275,8 @@ export default function Admin(): React.ReactElement {
               ))}
               {users.length === 0 && (
                 <tr>
-                  <td className="py-4 text-kartz-mute" colSpan={4}>
-                    no users.
+                  <td className="py-4 text-mute" colSpan={4}>
+                    No users.
                   </td>
                 </tr>
               )}

@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UploadCloud, Image as ImageIcon, Check } from 'lucide-react';
+import { track } from '../analytics';
 import { uploadFile, createArtwork } from '../firebase-services';
 import Spinner from '../components/Spinner';
 import { CATEGORIES, type ArtCategory } from '../types';
@@ -30,11 +31,11 @@ export default function Upload(): React.ReactElement {
     setErr('');
     if (!f) return;
     if (!ALLOWED.includes(f.type)) {
-      setErr('only jpg, png, webp or gif allowed');
+      setErr('Only jpg, png, webp or gif allowed');
       return;
     }
     if (f.size > MAX_BYTES) {
-      setErr('image is over the 8MB limit');
+      setErr('Image is over the 8MB limit');
       return;
     }
     setFile(f);
@@ -53,16 +54,16 @@ export default function Upload(): React.ReactElement {
     e.preventDefault();
     setErr('');
     if (!file) {
-      setErr('pick an image first');
+      setErr('Pick an image first');
       return;
     }
     if (!title.trim()) {
-      setErr('title is required');
+      setErr('Title is required');
       return;
     }
     const priceNum = Number(price);
     if (!Number.isFinite(priceNum) || priceNum < 1) {
-      setErr('price must be a positive number (RWF)');
+      setErr('Price must be a positive number (RWF)');
       return;
     }
     setBusy(true);
@@ -78,10 +79,11 @@ export default function Upload(): React.ReactElement {
         imageUrl: url,
       });
       setStep('done');
+      track('artwork_published', { item_category: category });
       nav(`/art/${artwork._id}`, { replace: true });
     } catch (e2) {
       const error = e2 as { message?: string };
-      setErr(error?.message || 'upload failed');
+      setErr(error?.message || 'Upload failed');
       setStep('pick');
     } finally {
       setBusy(false);
@@ -92,17 +94,15 @@ export default function Upload(): React.ReactElement {
   const currentIdx = stepIdx[step];
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 sm:py-8 kz-fade-up">
-      <Link to="/" className="kz-back-btn" aria-label="Back to home">← back to home</Link>
-      <h1 className="kz-section-title text-2xl sm:text-3xl mt-4">upload artwork</h1>
-      <p className="kz-section-sub mb-6">
-        pick a jpg/png/webp/gif under 8MB. we upload it first, then create the
-        artwork with a title, price, and category.
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+      <h1 className="kz-title mt-4">Upload artwork</h1>
+      <p className="kz-sub mb-6">
+        Add a clear photo of the piece, then tell buyers what it is and what it costs.
       </p>
 
       {/* stepper */}
       <div className="flex items-center gap-2 mb-6">
-        {['pick image', 'uploading', 'publishing', 'done'].map((label, i) => {
+        {['Pick image', 'Uploading', 'Publishing', 'Done'].map((label, i) => {
           const status: 'done' | 'active' | 'idle' =
             i < currentIdx ? 'done' : i === currentIdx ? 'active' : 'idle';
           return (
@@ -113,13 +113,13 @@ export default function Upload(): React.ReactElement {
                 />
                 <span
                   className={`text-xs capitalize ${
-                    status === 'idle' ? 'text-kartz-mute' : 'text-kartz-cream'
+                    status === 'idle' ? 'text-mute' : 'text-ink'
                   }`}
                 >
                   {label}
                 </span>
               </div>
-              {i < 3 && <div className="flex-1 h-px bg-kartz-line" />}
+              {i < 3 && <div className="flex-1 h-px bg-line" />}
             </React.Fragment>
           );
         })}
@@ -137,8 +137,8 @@ export default function Upload(): React.ReactElement {
           onClick={() => fileInputRef.current?.click()}
           className={`kz-card p-6 cursor-pointer text-center transition ${
             dragging
-              ? 'border-kartz-amber shadow-glow'
-              : 'hover:border-kartz-amber/40'
+              ? 'border-accent'
+              : 'hover:border-accent/40'
           }`}
         >
           {preview ? (
@@ -146,18 +146,18 @@ export default function Upload(): React.ReactElement {
               <img
                 src={preview}
                 alt="preview"
-                className="max-h-72 mx-auto rounded-md border border-kartz-line"
+                className="max-h-72 mx-auto rounded-md border border-line"
               />
-              <p className="text-xs text-kartz-mute">
-                {file?.name} · {Math.round((file?.size || 0) / 1024)} KB · click or drop to replace
+              <p className="text-xs text-mute">
+                {file?.name}, {Math.round((file?.size || 0) / 1024)} KB. Click or drop to replace
               </p>
             </div>
           ) : (
-            <div className="py-10 text-kartz-mute">
-              <UploadCloud size={36} className="mx-auto text-kartz-amber mb-2" />
-              <p className="text-kartz-amber font-display text-lg">drop image here</p>
-              <p className="text-sm">or click to choose a file</p>
-              <p className="text-xs mt-2">jpg / png / webp / gif · up to 8MB</p>
+            <div className="py-10 text-mute">
+              <UploadCloud size={36} className="mx-auto text-accent mb-2" />
+              <p className="font-bold tabular-nums text-xl font-bold">Drop image here</p>
+              <p className="text-sm">Or click to choose a file</p>
+              <p className="text-xs mt-2">JPG, PNG, WebP or GIF, up to 8 MB</p>
             </div>
           )}
           <input
@@ -171,7 +171,7 @@ export default function Upload(): React.ReactElement {
 
         <div className="kz-card p-5 space-y-3">
           <div>
-            <label className="kz-label" htmlFor="up-title">title</label>
+            <label className="kz-label" htmlFor="up-title">Title</label>
             <input
               id="up-title"
               className="kz-input"
@@ -183,19 +183,19 @@ export default function Upload(): React.ReactElement {
             />
           </div>
           <div>
-            <label className="kz-label" htmlFor="up-desc">description</label>
+            <label className="kz-label" htmlFor="up-desc">Description</label>
             <textarea
               id="up-desc"
               className="kz-input min-h-[100px]"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={4000}
-              placeholder="medium, size, story behind the piece…"
+              placeholder="Medium, size, story behind the piece…"
             />
           </div>
-          <div className="kz-form-row cols-2">
+          <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="kz-label" htmlFor="up-price">price (RWF)</label>
+              <label className="kz-label" htmlFor="up-price">Price (RWF)</label>
               <input
                 id="up-price"
                 className="kz-input"
@@ -209,10 +209,10 @@ export default function Upload(): React.ReactElement {
               />
             </div>
             <div>
-              <label className="kz-label" htmlFor="up-cat">category</label>
+              <label className="kz-label" htmlFor="up-cat">Category</label>
               <select
                 id="up-cat"
-                className="kz-input"
+                className="kz-input capitalize"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ArtCategory)}
               >
@@ -226,27 +226,27 @@ export default function Upload(): React.ReactElement {
           </div>
         </div>
 
-        {err && <p className="text-sm text-red-400">{err}</p>}
+        {err && <p className="text-sm text-bad">{err}</p>}
 
         <button type="submit" disabled={busy} className="kz-btn w-full justify-center text-base py-3">
           {step === 'uploading' && (
             <>
-              <Spinner size={16} className="mr-2" /> uploading image…
+              <Spinner size={16} /> Uploading image…
             </>
           )}
           {step === 'creating' && (
             <>
-              <Spinner size={16} className="mr-2" /> creating artwork…
+              <Spinner size={16} /> Creating artwork…
             </>
           )}
           {step === 'pick' && (
             <>
-              <ImageIcon size={16} className="mr-2" /> publish artwork
+              <ImageIcon size={16} /> Publish artwork
             </>
           )}
           {step === 'done' && (
             <>
-              <Check size={16} className="mr-2" /> done — redirecting…
+              <Check size={16} /> Done, opening it now…
             </>
           )}
         </button>

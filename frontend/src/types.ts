@@ -49,6 +49,7 @@ export interface Artwork {
   // for the single-artwork route, but list routes may only populate the
   // basic fields. Accept either shape.
   artistId: User | string;
+  artistName?: string;
   sold: boolean;
   createdAt: string;
   // Engagement counters — backend may omit these for list routes.

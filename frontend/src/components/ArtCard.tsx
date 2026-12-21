@@ -1,75 +1,63 @@
-// ArtCard.tsx - one artwork as a museum-framed piece
+// ArtCard.tsx - one artwork in a grid: picture first, facts underneath
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { formatRWF, timeAgo } from './format';
+import { trackArt } from '../analytics';
 import type { Artwork } from '../types';
+import ArtImage from './ArtImage';
+import { artistOf, formatRWF } from './format';
 
-interface ArtCardProps {
-  art: Artwork;
-  index?: number;       // 0-based position on the wall (for catalog number)
-  variant?: 'hero' | 'tall' | 'wide' | 'square' | 'short';
+export function ArtGrid({ children }: { children: React.ReactNode }): React.ReactElement {
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-10">{children}</div>
+  );
 }
 
-export default function ArtCard({
-  art,
-  index,
-  variant = 'square',
-}: ArtCardProps): React.ReactElement {
-  const artist =
-    typeof art.artistId === 'object' && art.artistId !== null
-      ? art.artistId
-      : { username: undefined, displayName: undefined };
-  const title = art.title || 'untitled';
-  const img =
-    art.imageUrl ||
-    `https://placehold.co/600x400/0d0d0f/E8B86A?text=${encodeURIComponent(title)}`;
-  const catalogNo =
-    typeof index === 'number'
-      ? `№ ${String(index + 1).padStart(2, '0')}`
-      : null;
-  const variantClass = `kz-frame--${variant}`;
+export function ArtGridSkeleton({ count = 8 }: { count?: number }): React.ReactElement {
+  return (
+    <div role="status" aria-label="Loading artworks">
+      <ArtGrid>
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i}>
+            <div className="kz-skeleton aspect-[4/5]" />
+            <div className="kz-skeleton h-4 w-3/4 mt-3" />
+            <div className="kz-skeleton h-4 w-1/3 mt-2" />
+          </div>
+        ))}
+      </ArtGrid>
+    </div>
+  );
+}
+
+export default function ArtCard({ art }: { art: Artwork }): React.ReactElement {
+  const title = art.title || 'Untitled';
+  const { name } = artistOf(art);
 
   return (
-    <div className={`kz-frame ${variantClass}`}>
-      <Link
-        to={`/art/${art._id || art.id}`}
-        className="absolute inset-0 z-1"
-        aria-label={title}
-      />
-
-      {catalogNo && <span className="kz-frame__corner">{catalogNo}</span>}
-      {!art.sold && (
-        <span className="kz-frame__price">{formatRWF(art.price)}</span>
-      )}
-      {art.sold && (
-        <div className="kz-frame__sold">
-          <span>sold</span>
-        </div>
-      )}
-
-      <img
-        src={img}
-        alt={title}
-        loading="lazy"
-        onError={(e) => {
-          e.currentTarget.src = `https://placehold.co/600x400/0d0d0f/E8B86A?text=${encodeURIComponent(
-            title,
-          )}`;
-        }}
-      />
-
-      <div className="kz-museum-label">
-        <div className="kz-museum-label__cat">
-          <span className="dot" />
-          {art.category}
-        </div>
-        <div className="kz-museum-label__title">{title}</div>
-        <div className="kz-museum-label__artist">
-          <strong>{artist.displayName || artist.username || 'unknown artist'}</strong>
-          {' · '}
-          {timeAgo(art.createdAt)}
-        </div>
+    <Link
+      to={`/art/${art._id || art.id}`}
+      onClick={() => trackArt('select_item', art)}
+      className="group block min-w-0"
+    >
+      <div className="relative aspect-[4/5] overflow-hidden bg-line">
+        <ArtImage
+          src={art.imageUrl}
+          alt={title}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        />
+        {art.sold && (
+          <span className="absolute left-0 bottom-0 bg-ink text-paper px-3 py-1.5 text-sm font-semibold">
+            Sold
+          </span>
+        )}
       </div>
-    </div>
+      <h3 className="mt-3 font-semibold leading-snug truncate group-hover:text-accent">{title}</h3>
+      <p className="text-sm text-mute truncate">
+        {name && <>{name}, </>}
+        <span className={name ? '' : 'capitalize'}>{art.category}</span>
+      </p>
+      <p className={`mt-1 font-semibold tabular-nums ${art.sold ? 'text-mute line-through' : ''}`}>
+        {formatRWF(art.price)}
+      </p>
+    </Link>
   );
 }

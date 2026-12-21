@@ -2,6 +2,7 @@
 // then redirects to /order/:id on success.
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../auth-firebase';
 import Spinner from './Spinner';
@@ -35,11 +36,11 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
     e.preventDefault();
     setErr('');
     if (!EMAIL_RE.test(email)) {
-      setErr('enter a valid email');
+      setErr('Enter a valid email');
       return;
     }
     if (!phone) {
-      setErr('phone is required for mobile money');
+      setErr('Phone is required for mobile money');
       return;
     }
     setLoading(true);
@@ -54,7 +55,7 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
       nav(`/order/${data.order.id}`);
     } catch (e2) {
       const ax = e2 as { response?: { data?: { error?: string } } };
-      setErr(ax?.response?.data?.error || 'could not start payment');
+      setErr(ax?.response?.data?.error || 'Could not start payment');
     } finally {
       setLoading(false);
     }
@@ -66,28 +67,32 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
       onClick={onClose}
     >
       <div
-        className="kz-card w-full max-w-md p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="buy-title"
+        className="kz-card w-full max-w-md p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h2 className="font-display text-lg">buy with mobile money</h2>
-            <p className="text-xs text-kartz-mute">
-              {art.title} · {formatRWF(art.price)}
+            <h2 id="buy-title" className="font-display text-xl font-extrabold">Buy with mobile money</h2>
+            <p className="text-xs text-mute">
+              {art.title}, {formatRWF(art.price)}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-kartz-mute hover:text-kartz-cream"
-            aria-label="close"
+            className="text-mute hover:text-ink"
+            aria-label="Close"
           >
-            ×
+            <X size={20} />
           </button>
         </div>
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label className="kz-label">your email</label>
+            <label className="kz-label" htmlFor="buy-email">Your email</label>
             <input
+              id="buy-email"
               className="kz-input"
               type="email"
               value={email}
@@ -96,8 +101,9 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
             />
           </div>
           <div>
-            <label className="kz-label">mobile money phone (mtn or airtel rwanda)</label>
+            <label className="kz-label" htmlFor="buy-phone">Mobile money number (MTN or Airtel Rwanda)</label>
             <input
+              id="buy-phone"
               className="kz-input"
               type="tel"
               value={phone}
@@ -105,18 +111,18 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
               required
               placeholder="0788 123 456"
             />
-            <p className="text-xs text-kartz-mute mt-1">
-              we'll send a prompt to this number. approve it on your phone to
+            <p className="text-xs text-mute mt-1">
+              We'll send a prompt to this number. Approve it on your phone to
               complete the purchase.
             </p>
           </div>
-          {err && <p className="text-sm text-red-400">{err}</p>}
+          {err && <p className="text-sm text-bad">{err}</p>}
           <div className="flex items-center gap-2 pt-1">
             <button type="submit" disabled={loading} className="kz-btn flex-1">
-              {loading ? <Spinner size={16} /> : 'pay ' + formatRWF(art.price)}
+              {loading ? <Spinner size={16} /> : 'Pay ' + formatRWF(art.price)}
             </button>
             <button type="button" onClick={onClose} className="kz-btn-ghost">
-              cancel
+              Cancel
             </button>
           </div>
         </form>

@@ -1,6 +1,6 @@
 // App.tsx - top-level routing. Wraps the page tree in Navbar + Footer.
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { Link, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -13,12 +13,52 @@ import MyOrders from './pages/MyOrders';
 import MySales from './pages/MySales';
 import OrderDetail from './pages/OrderDetail';
 import ArtistProfile from './pages/ArtistProfile';
-import Admin from './pages/Admin';
 import BecomeArtist from './pages/BecomeArtist';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+import ConsentBanner from './components/ConsentBanner';
+import Seo from './components/Seo';
+import Spinner from './components/Spinner';
 import { useAuth } from './auth-firebase';
 import type { Role } from './types';
+
+// The charts library is large and only admins need it.
+const Admin = lazy(() => import('./pages/Admin'));
+
+const Loading = (): React.ReactElement => (
+  <div className="p-16 flex justify-center"><Spinner size={24} /></div>
+);
+
+// Titles for pages that do not set their own. None of these belong in search results.
+const PRIVATE_TITLES: [RegExp, string][] = [
+  [/^\/login$/, 'Log in'],
+  [/^\/signup$/, 'Sign up'],
+  [/^\/forgot-password$/, 'Reset your password'],
+  [/^\/reset-password$/, 'Set a new password'],
+  [/^\/become-artist$/, 'Become an artist'],
+  [/^\/upload$/, 'Upload artwork'],
+  [/^\/orders$/, 'Your orders'],
+  [/^\/sales$/, 'Your sales'],
+  [/^\/order\/[^/]+$/, 'Order'],
+  [/^\/admin$/, 'Admin'],
+];
+
+function PrivateSeo(): React.ReactElement | null {
+  const { pathname } = useLocation();
+  const hit = PRIVATE_TITLES.find(([re]) => re.test(pathname));
+  return hit ? <Seo title={`${hit[1]} | Kartz`} noindex /> : null;
+}
+
+function NotFound(): React.ReactElement {
+  return (
+    <div className="kz-page py-20">
+      <Seo title="Page not found | Kartz" noindex />
+      <h1 className="kz-title">Page not found</h1>
+      <p className="kz-sub">The link may be old, or the page may have moved.</p>
+      <Link to="/explore" className="kz-btn mt-6">Browse art</Link>
+    </div>
+  );
+}
 
 interface RequireAuthProps {
   children: React.ReactNode;
@@ -28,15 +68,13 @@ interface RequireAuthProps {
 function RequireAuth({ children, roles }: RequireAuthProps): React.ReactElement {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="p-10 text-kartz-mute">loading…</div>;
+    return <Loading />;
   }
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) {
     return (
-      <div className="p-10 text-center">
-        <p className="text-kartz-mute">
-          this area needs role: {roles.join(' or ')}
-        </p>
+      <div className="p-16 text-center text-mute">
+        <p>This page is only for {roles.join(' and ')} accounts.</p>
       </div>
     );
   }
@@ -46,6 +84,7 @@ function RequireAuth({ children, roles }: RequireAuthProps): React.ReactElement 
 export default function App(): React.ReactElement {
   return (
     <div className="min-h-screen flex flex-col">
+      <PrivateSeo />
       <Navbar />
       <main className="flex-1">
         <Routes>
@@ -101,19 +140,20 @@ export default function App(): React.ReactElement {
             path="/admin"
             element={
               <RequireAuth roles={['admin']}>
-                <Admin />
+                <Suspense fallback={<Loading />}>
+                  <Admin />
+                </Suspense>
               </RequireAuth>
             }
           />
           <Route
             path="*"
-            element={
-              <div className="p-10 text-kartz-mute">page not found</div>
-            }
+            element={<NotFound />}
           />
         </Routes>
       </main>
       <Footer />
+      <ConsentBanner />
     </div>
   );
 }

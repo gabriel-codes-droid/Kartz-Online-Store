@@ -42,7 +42,7 @@ export default function NotificationBell() {
       >
         <Bell size={18} />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-bold bg-kartz-amber text-kartz-bg">
+          <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-bold bg-accent text-paper">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -50,16 +50,16 @@ export default function NotificationBell() {
       {open && (
         <>
           <div className="fixed inset-0 z-[40]" onClick={toggle} />
-          <div className="absolute top-full right-0 z-[41] w-80 mt-2 origin-top-right bg-kartz-bg border border-kartz-line rounded-xl shadow-xl max-h-[420px] flex flex-col">
-            <div className="p-3 border-b border-kartz-line flex items-center justify-between">
-              <span className="font-semibold text-kartz-cream">Notifications</span>
+          <div className="absolute top-full right-0 z-[41] w-80 mt-2 origin-top-right bg-paper border border-line rounded-xl shadow-xl max-h-[420px] flex flex-col">
+            <div className="p-3 border-b border-line flex items-center justify-between">
+              <span className="font-semibold text-ink">Notifications</span>
               {unread > 0 && (
                 <button
                   onClick={async () => {
                     await markAllRead();
                     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
                   }}
-                  className="text-xs text-kartz-mute hover:text-kartz-cream"
+                  className="text-xs text-mute hover:text-ink"
                 >
                   Mark all read
                 </button>
@@ -67,20 +67,20 @@ export default function NotificationBell() {
             </div>
             <div className="overflow-y-auto flex-1">
               {loading && items.length === 0 ? (
-                <div className="p-4 text-sm text-kartz-mute">Loading...</div>
+                <div className="p-4 text-sm text-mute">Loading...</div>
               ) : items.length === 0 ? (
-                <div className="p-4 text-sm text-kartz-mute">No notifications yet.</div>
+                <div className="p-4 text-sm text-mute">No notifications yet.</div>
               ) : (
                 <ul>
                   {items.map((n) => (
                     <li
                       key={n._id}
-                      className={`p-3 border-b border-kartz-line/50 last:border-0 ${n.read ? 'bg-kartz-bg' : 'bg-kartz-amber/10'}`}
+                      className={`p-3 border-b border-line/50 last:border-0 ${n.read ? 'bg-paper' : 'bg-accent/10'}`}
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-kartz-cream">{n.title}</p>
-                        <p className="text-xs text-kartz-mute">{n.message}</p>
-                        <p className="text-[10px] text-kartz-mute mt-0.5">
+                        <p className="text-sm font-medium text-ink">{n.title}</p>
+                        <p className="text-xs text-mute">{n.message}</p>
+                        <p className="text-[10px] text-mute mt-0.5">
                           {new Date(n.createdAt).toLocaleString()}
                         </p>
                       </div>
@@ -92,9 +92,9 @@ export default function NotificationBell() {
                               prev.map((x) => (x._id === n._id ? { ...x, read: true } : x))
                             );
                           }}
-                          className="ml-2 text-[10px] underline text-kartz-amber"
+                          className="ml-2 text-[10px] underline text-accent"
                         >
-                          mark read
+                          Mark read
                         </button>
                       )}
                     </li>

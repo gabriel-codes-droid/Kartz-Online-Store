@@ -1,4 +1,4 @@
-// Spinner.tsx - small cyan spinning loader
+// Spinner.tsx - small spinning loader
 import React from 'react';
 
 interface SpinnerProps {
@@ -12,9 +12,10 @@ export default function Spinner({
 }: SpinnerProps): React.ReactElement {
   return (
     <span
-      className={`inline-block animate-spin rounded-full border-2 border-kartz-amber border-r-transparent ${className}`}
+      className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${className}`}
       style={{ width: size, height: size }}
-      aria-label="loading"
+      role="status"
+      aria-label="Loading"
     />
   );
 }

@@ -1,17 +1,35 @@
-// Footer.tsx - bottom-of-page credit + tagline
+// Footer.tsx - pattern band, main links, analytics choice
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { analyticsConfigured, CONSENT_OPEN_EVENT } from '../analytics';
+import Logo from './Logo';
+import Pattern from './Pattern';
 
 export default function Footer(): React.ReactElement {
   return (
-    <footer className="mt-16 border-t border-kartz-line">
-      <div className="max-w-6xl mx-auto px-4 py-8 text-sm text-kartz-mute flex flex-col md:flex-row gap-2 justify-between">
-        <p>
-          <span className="font-display italic text-kartz-amber">kartz</span> · art marketplace · Rwanda
-        </p>
-        <p>
-          payments by flutterwave · 5% supports the platform · 95% goes to the
-          artist
-        </p>
+    <footer className="mt-20">
+      <div className="h-10">
+        <Pattern size={40} />
+      </div>
+      <div className="kz-page py-10 flex flex-col sm:flex-row gap-6 sm:items-center justify-between">
+        <div>
+          <Logo />
+          <p className="mt-2 text-sm text-mute">Original art from Rwanda. Artists keep 95% of every sale.</p>
+        </div>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
+          <Link to="/explore" className="hover:text-accent">Browse art</Link>
+          <Link to="/signup" className="hover:text-accent">Sign up</Link>
+          <Link to="/login" className="hover:text-accent">Log in</Link>
+          {analyticsConfigured && (
+            <button
+              type="button"
+              className="hover:text-accent"
+              onClick={() => window.dispatchEvent(new Event(CONSENT_OPEN_EVENT))}
+            >
+              Cookie settings
+            </button>
+          )}
+        </nav>
       </div>
     </footer>
   );

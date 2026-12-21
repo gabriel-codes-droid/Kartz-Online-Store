@@ -7,13 +7,13 @@ import {
   addDoc, 
   updateDoc, 
   deleteDoc, 
-  setDoc,
   query, 
   where, 
   orderBy, 
   limit, 
   serverTimestamp,
-  Timestamp 
+  Timestamp,
+  writeBatch
 } from 'firebase/firestore';
 import { 
   createUserWithEmailAndPassword, 
@@ -31,29 +31,28 @@ import {
   deleteObject 
 } from 'firebase/storage';
 import { auth, db, storage } from './firebase';
-import type { User, Artwork, Order, Notification } from './types';
+import type { User, Artwork, Order, Notification, UpgradePayload } from './types';
 
 // ==================== AUTHENTICATION ====================
 
+// Profiles are private, so taken names live in their own public collection.
+export async function isUsernameTaken(username: string): Promise<boolean> {
+  return (await getDoc(doc(db, 'usernames', username.trim().toLowerCase()))).exists();
+}
+
 export async function registerUser(email: string, password: string, username: string, displayName?: string) {
   // Check if username exists
-  const usernameQuery = query(collection(db, 'users'), where('username', '==', username.toLowerCase()));
-  const usernameSnapshot = await getDocs(usernameQuery);
-  
-  if (!usernameSnapshot.empty) {
+  if (await isUsernameTaken(username)) {
     throw new Error('Username already exists');
   }
   
   // Create Firebase Auth user
   const userCredential = await createUserWithEmailAndPassword(auth, email, password);
   
-  // Update display name
-  if (displayName) {
-    await updateProfile(userCredential.user, { displayName });
-  }
-  
-  // Create user document in Firestore
-  await setDoc(doc(db, 'users', userCredential.user.uid), {
+  // Reserve the username and create the profile together, or not at all.
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'usernames', username.toLowerCase()), { uid: userCredential.user.uid });
+  batch.set(doc(db, 'users', userCredential.user.uid), {
     username: username.toLowerCase(),
     email: email.toLowerCase(),
     role: 'user',
@@ -66,6 +65,17 @@ export async function registerUser(email: string, password: string, username: st
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  try {
+    await batch.commit();
+  } catch (error) {
+    // Do not leave a login behind that has no profile: the email would be stuck.
+    await userCredential.user.delete().catch(() => undefined);
+    throw error;
+  }
+
+  if (displayName) {
+    await updateProfile(userCredential.user, { displayName }).catch(() => undefined);
+  }
   
   return {
     id: userCredential.user.uid,
@@ -111,6 +121,24 @@ export async function getCurrentUser() {
     mobileProvider: userData?.mobileProvider || '',
     createdAt: userData?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
   };
+}
+
+// Turn the signed-in user into an artist and save their seller details.
+export async function becomeArtist(details: UpgradePayload): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+
+  const userRef = doc(db, 'users', currentUser.uid);
+  const role = (await getDoc(userRef)).data()?.role || 'user';
+  await updateDoc(userRef, {
+    displayName: details.displayName,
+    phone: details.phone,
+    mobileProvider: details.mobileProvider,
+    bio: details.bio || '',
+    // Artists and admins keep the role they already have.
+    ...(role === 'user' ? { role: 'artist' } : {}),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function updateUserProfile(updates: Partial<User>) {
@@ -177,6 +205,35 @@ export async function getArtworks(filters?: {
   })) as unknown as Artwork[];
 }
 
+function toArtwork(id: string, data: Record<string, any>): Artwork {
+  return {
+    ...data,
+    id,
+    _id: id,
+    createdAt: data.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    updatedAt: data.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
+  } as unknown as Artwork;
+}
+
+// Public catalogue, newest first. Uses only Firestore's automatic single-field
+// index, so category, search and price sorting happen in the page.
+export async function getCatalogue(max = 200): Promise<Artwork[]> {
+  const snap = await getDocs(
+    query(collection(db, 'artworks'), orderBy('createdAt', 'desc'), limit(max))
+  );
+  return snap.docs.map((d) => toArtwork(d.id, d.data()));
+}
+
+// Every artwork by one artist, newest first.
+export async function getArtworksByArtist(artistId: string): Promise<Artwork[]> {
+  const snap = await getDocs(
+    query(collection(db, 'artworks'), where('artistId', '==', artistId))
+  );
+  return snap.docs
+    .map((d) => toArtwork(d.id, d.data()))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export async function getArtwork(id: string): Promise<Artwork> {
   const artworkRef = doc(db, 'artworks', id);
   const snap = await getDoc(artworkRef);
@@ -214,6 +271,8 @@ export async function createArtwork(data: {
     category: data.category,
     imageUrl: data.imageUrl || '',
     artistId: currentUser.uid,
+    // User profiles are private, so the public name is stored on the artwork.
+    artistName: userDoc.data().displayName || userDoc.data().username || '',
     sold: false,
     likes: 0,
     likedBy: [],

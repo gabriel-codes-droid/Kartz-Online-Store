@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
-  Bell,
   LogOut,
   Sun,
   Moon,
@@ -17,13 +16,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
 import { useTheme } from '../theme';
+import Logo from './Logo';
 import NotificationBell from './NotificationBell';
 
 const linkCls = ({ isActive }: { isActive: boolean }): string =>
-  `px-3 py-1.5 rounded-md text-sm transition ${
+  `px-3 py-2 text-sm font-semibold transition-colors ${
     isActive
-      ? 'text-kartz-amber bg-kartz-amber/10 shadow-glowSm'
-      : 'text-kartz-mute hover:text-kartz-cream'
+      ? 'text-ink underline underline-offset-8 decoration-2 decoration-accent'
+      : 'text-mute hover:text-ink'
   }`;
 
 export default function Navbar(): React.ReactElement {
@@ -79,28 +79,23 @@ export default function Navbar(): React.ReactElement {
   }, [isDrawerOpen]);
 
   return (
-    <header className="sticky top-0 z-30 backdrop-blur bg-kartz-bg/70 border-b border-kartz-line">
-      <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-        <Link to="/" className="flex items-center gap-2 shrink-0">
-          <span className="inline-block w-3 h-3 rounded-full bg-kartz-amber shadow-glowSm kz-pulse" />
-          <span className="font-display text-xl tracking-wide text-kartz-cream">
-            kartz<span className="text-kartz-amber">.</span>
-          </span>
-        </Link>
+    <header className="sticky top-0 z-30 bg-paper border-b border-line">
+      <div className="kz-page h-16 flex items-center gap-3">
+        <Link to="/" className="shrink-0" aria-label="Kartz home"><Logo /></Link>
 
         {/* Desktop navigation */}
         <nav className="hidden md:flex items-center gap-1 ml-4">
-          <NavLink to="/explore" className={linkCls}>explore</NavLink>
-          {isArtist && <NavLink to="/upload" className={linkCls}>upload</NavLink>}
-          {user && <NavLink to="/orders" className={linkCls}>orders</NavLink>}
-          {isArtist && <NavLink to="/sales" className={linkCls}>sales</NavLink>}
-          {isAdmin && <NavLink to="/admin" className={linkCls}>admin</NavLink>}
+          <NavLink to="/explore" className={linkCls}>Browse art</NavLink>
+          {isArtist && <NavLink to="/upload" className={linkCls}>Upload</NavLink>}
+          {user && <NavLink to="/orders" className={linkCls}>Orders</NavLink>}
+          {isArtist && <NavLink to="/sales" className={linkCls}>Sales</NavLink>}
+          {isAdmin && <NavLink to="/admin" className={linkCls}>Admin</NavLink>}
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={toggleTheme}
-            className="kz-btn-ghost text-sm p-2"
+            className="kz-icon-btn"
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
             title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
           >
@@ -109,15 +104,10 @@ export default function Navbar(): React.ReactElement {
 
           {user && <NotificationBell />}
 
-          {/* Mobile explore - always visible */}
-          <NavLink to="/explore" className={({ isActive }) => `md:hidden kz-btn-ghost text-xs px-2.5 py-1.5 ${isActive ? 'text-kartz-amber border-kartz-amber shadow-glowSm' : 'text-kartz-cream'}`}>
-            explore
-          </NavLink>
-
-        {/* Mobile menu trigger */}
+          {/* Mobile menu trigger */}
           <button
             onClick={() => setIsDrawerOpen(true)}
-            className="md:hidden kz-btn-ghost text-sm p-2"
+            className="md:hidden kz-icon-btn"
             aria-label="Open menu"
           >
             <Menu size={20} />
@@ -127,37 +117,37 @@ export default function Navbar(): React.ReactElement {
           <div className="hidden md:flex items-center gap-2">
             {!user && (
               <>
-                <Link to="/login" className="kz-btn-ghost text-sm">log in</Link>
-                <Link to="/signup" className="kz-btn text-sm">sign up</Link>
+                <Link to="/login" className="kz-btn-ghost text-sm">Log in</Link>
+                <Link to="/signup" className="kz-btn text-sm">Sign up</Link>
               </>
             )}
             {user && user.role === 'user' && (
               <Link to="/become-artist" className="hidden lg:inline-flex kz-btn-ghost text-sm">
-                become an artist
+                Become an artist
               </Link>
             )}
             {user && (
               <div className="relative" ref={profileRef}>
                 <button
                   onClick={() => setIsProfileOpen(!isProfileOpen)}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-white/5 transition"
+                  className="flex items-center gap-2 px-2 py-1.5 hover:text-accent transition-colors"
                   aria-haspopup="menu"
                   aria-expanded={isProfileOpen}
                 >
-                  <span className="w-7 h-7 rounded-full bg-kartz-amber/15 border border-kartz-amber/40 flex items-center justify-center text-kartz-amber font-display text-sm">
+                  <span className="w-7 h-7 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center font-bold tabular-nums text-sm">
                     {initials}
                   </span>
-                  <span className="hidden lg:inline text-sm text-kartz-mute">
+                  <span className="hidden lg:inline text-sm text-mute">
                     @{user.username}
                   </span>
                 </button>
                 {isProfileOpen && (
                   <div className="kz-profile-menu" role="menu">
-                    <div className="px-3 py-2 border-b border-kartz-line mb-1">
-                      <p className="text-sm font-semibold text-kartz-cream truncate">
+                    <div className="px-3 py-2 border-b border-line mb-1">
+                      <p className="text-sm font-semibold text-ink truncate">
                         {user.displayName || user.username}
                       </p>
-                      <p className="text-xs text-kartz-mute truncate">
+                      <p className="text-xs text-mute truncate">
                         {user.email}
                       </p>
                       <span className="kz-pill mt-1.5">{user.role}</span>
@@ -200,7 +190,7 @@ export default function Navbar(): React.ReactElement {
                         <Shield size={14} /> Admin
                       </Link>
                     )}
-                    <div className="my-1 border-t border-kartz-line" />
+                    <div className="my-1 border-t border-line" />
                     <button
                       onClick={handleLogout}
                       className="kz-profile-item is-danger"
@@ -220,21 +210,16 @@ export default function Navbar(): React.ReactElement {
       {isDrawerOpen && (
         <div className="kz-drawer md:hidden" onClick={() => setIsDrawerOpen(false)}>
           <div
-            className="kz-drawer-panel kz-fade-up"
+            className="kz-drawer-panel"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label="Mobile menu"
           >
             <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-2">
-                <span className="inline-block w-3 h-3 rounded-full bg-kartz-amber shadow-glowSm" />
-                <span className="font-display text-lg tracking-wide text-kartz-cream">
-                  kartz<span className="text-kartz-amber">.</span>
-                </span>
-              </div>
+              <Logo />
               <button
                 onClick={() => setIsDrawerOpen(false)}
-                className="text-kartz-mute hover:text-kartz-cream p-1"
+                className="text-mute hover:text-ink p-1"
                 aria-label="Close menu"
               >
                 <X size={20} />
@@ -243,14 +228,14 @@ export default function Navbar(): React.ReactElement {
 
             {user && (
               <div className="kz-card p-3 mb-4 flex items-center gap-3">
-                <span className="w-10 h-10 rounded-full bg-kartz-amber/15 border border-kartz-amber/40 flex items-center justify-center text-kartz-amber font-display">
+                <span className="w-10 h-10 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center font-bold tabular-nums">
                   {initials}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-kartz-cream truncate">
+                  <p className="text-sm font-semibold text-ink truncate">
                     {user.displayName || user.username}
                   </p>
-                  <p className="text-xs text-kartz-mute truncate">@{user.username}</p>
+                  <p className="text-xs text-mute truncate">@{user.username}</p>
                 </div>
                 <span className="kz-pill">{user.role}</span>
               </div>
@@ -259,40 +244,40 @@ export default function Navbar(): React.ReactElement {
             <nav className="flex flex-col gap-1">
               <NavLink to="/explore" onClick={() => setIsDrawerOpen(false)} className={linkCls}>
                 <span className="inline-flex items-center gap-2">
-                  <Palette size={14} /> explore
+                  <Palette size={14} /> Browse art
                 </span>
               </NavLink>
               {isArtist && (
                 <NavLink to="/upload" onClick={() => setIsDrawerOpen(false)} className={linkCls}>
                   <span className="inline-flex items-center gap-2">
-                    <Upload size={14} /> upload
+                    <Upload size={14} /> Upload
                   </span>
                 </NavLink>
               )}
               {user && (
                 <NavLink to="/orders" onClick={() => setIsDrawerOpen(false)} className={linkCls}>
                   <span className="inline-flex items-center gap-2">
-                    <ShoppingBag size={14} /> orders
+                    <ShoppingBag size={14} /> Orders
                   </span>
                 </NavLink>
               )}
               {isArtist && (
                 <NavLink to="/sales" onClick={() => setIsDrawerOpen(false)} className={linkCls}>
                   <span className="inline-flex items-center gap-2">
-                    <BarChart3 size={14} /> sales
+                    <BarChart3 size={14} /> Sales
                   </span>
                 </NavLink>
               )}
               {isAdmin && (
                 <NavLink to="/admin" onClick={() => setIsDrawerOpen(false)} className={linkCls}>
                   <span className="inline-flex items-center gap-2">
-                    <Shield size={14} /> admin
+                    <Shield size={14} /> Admin
                   </span>
                 </NavLink>
               )}
             </nav>
 
-            <div className="mt-6 pt-4 border-t border-kartz-line space-y-2">
+            <div className="mt-6 pt-4 border-t border-line space-y-2">
               {!user && (
                 <>
                   <Link
@@ -300,14 +285,14 @@ export default function Navbar(): React.ReactElement {
                     onClick={() => setIsDrawerOpen(false)}
                     className="kz-btn-ghost w-full justify-center"
                   >
-                    log in
+                    Log in
                   </Link>
                   <Link
                     to="/signup"
                     onClick={() => setIsDrawerOpen(false)}
                     className="kz-btn w-full justify-center"
                   >
-                    sign up
+                    Sign up
                   </Link>
                 </>
               )}
@@ -317,7 +302,7 @@ export default function Navbar(): React.ReactElement {
                   onClick={() => setIsDrawerOpen(false)}
                   className="kz-btn-ghost w-full justify-center"
                 >
-                  become an artist
+                  Become an artist
                 </Link>
               )}
               {user && (
@@ -325,7 +310,7 @@ export default function Navbar(): React.ReactElement {
                   onClick={handleLogout}
                   className="kz-btn-ghost w-full justify-center"
                 >
-                  <LogOut size={14} className="mr-2" /> log out
+                  <LogOut size={14} /> Log out
                 </button>
               )}
             </div>

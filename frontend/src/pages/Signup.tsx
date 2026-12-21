@@ -1,25 +1,24 @@
-// Signup.tsx - split-screen signup with live email/username availability,
+// Signup.tsx - split-screen signup with live username availability,
 // password strength meter, and friendly error surfacing.
-//
-// Talks to backend endpoints:
-//   GET  /api/auth/check-email    -> { exists, valid }
-//   GET  /api/auth/check-username -> { exists, valid }
-//   POST /api/auth/signup         -> { token, user } | { error }
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, X, Eye, EyeOff, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
-import api from '../api';
+import { track } from '../analytics';
+import AuthSide from '../components/AuthSide';
+import { isUsernameTaken } from '../firebase-services';
 import Spinner from '../components/Spinner';
 
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,30}$/;
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isValidUsername(value: string): boolean {
   const trimmed = value.trim();
   if (!USERNAME_RE.test(trimmed)) return false;
   // extra check: reject if it looks like an email
   if (EMAIL_RE.test(trimmed)) return false;
+  // Firestore reserves ids that look like __this__
+  if (/^__.*__$/.test(trimmed)) return false;
   return true;
 }
 
@@ -30,7 +29,7 @@ function passwordStrength(p: string): { score: 0 | 1 | 2 | 3; label: string } {
   let score = 0;
   if (p.length >= 6) score++;
   if (p.length >= 10) score++;
-  if (/[A-Z]/.test(p) && /[a-z]/.test(p) && /\\d/.test(p)) score++;
+  if (/[A-Z]/.test(p) && /[a-z]/.test(p) && /\d/.test(p)) score++;
   const map = ['weak', 'okay', 'good', 'strong'] as const;
   return { score: score as 0 | 1 | 2 | 3, label: map[score] };
 }
@@ -62,36 +61,25 @@ export default function Signup(): React.ReactElement {
     if (!trimmed) { setUsernameStatus('idle'); return; }
     if (!isValidUsername(trimmed)) { setUsernameStatus('invalid'); return; }
     setUsernameStatus('checking');
+    let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const { data } = await api.get<{ exists: boolean }>('/auth/check-username', {
-          params: { username: trimmed },
-        });
-        setUsernameStatus(data.exists ? 'taken' : 'available');
+        const taken = await isUsernameTaken(trimmed);
+        if (!cancelled) setUsernameStatus(taken ? 'taken' : 'available');
       } catch {
-        setUsernameStatus('idle');
+        if (!cancelled) setUsernameStatus('idle');
       }
     }, 500);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [username]);
 
-  // Live email availability
+  // Only the format is checked here. Firebase reports a used email on submit.
   useEffect(() => {
     const trimmed = email.trim();
-    if (!trimmed) { setEmailStatus('idle'); return; }
-    if (!EMAIL_RE.test(trimmed)) { setEmailStatus('invalid'); return; }
-    setEmailStatus('checking');
-    const t = setTimeout(async () => {
-      try {
-        const { data } = await api.get<{ exists: boolean }>('/auth/check-email', {
-          params: { email: trimmed },
-        });
-        setEmailStatus(data.exists ? 'taken' : 'available');
-      } catch {
-        setEmailStatus('idle');
-      }
-    }, 500);
-    return () => clearTimeout(t);
+    setEmailStatus(trimmed && !EMAIL_RE.test(trimmed) ? 'invalid' : 'idle');
   }, [email]);
 
   const strength = passwordStrength(password);
@@ -103,19 +91,19 @@ export default function Signup(): React.ReactElement {
 
     // local validation - FIX: reject emails as usernames
     const uErr = !username.trim()
-      ? 'username is required'
+      ? 'Username is required'
       : !isValidUsername(username.trim())
-        ? 'username must be 3-30 chars (letters, numbers, _ . -) and cannot be an email'
+        ? 'Username must be 3-30 chars (letters, numbers, _ . -) and cannot be an email'
         : undefined;
     const eErr = !email.trim()
-      ? 'email is required'
+      ? 'Email is required'
       : !EMAIL_RE.test(email.trim())
-        ? 'please enter a valid email'
+        ? 'Please enter a valid email'
         : undefined;
     const pErr = !password
-      ? 'password is required'
+      ? 'Password is required'
       : password.length < 6
-        ? 'password must be at least 6 characters'
+        ? 'Password must be at least 6 characters'
         : undefined;
     if (uErr || eErr || pErr) {
       setFieldErrors({ username: uErr, email: eErr, password: pErr });
@@ -129,21 +117,20 @@ export default function Signup(): React.ReactElement {
         email: email.trim(),
         password,
       });
+      track('sign_up', { method: 'password' });
       nav('/', { replace: true });
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      const msg = ax?.response?.data?.error || 'sign up failed. please try again.';
-      const lower = msg.toLowerCase();
-      if (lower.includes('email') && lower.includes('exist')) {
-        setErr('that email is already in use. try logging in, or use a different email.');
-        setFieldErrors({ email: 'email already in use' });
+      const { code = '', message = '' } = e2 as { code?: string; message?: string };
+      if (code === 'auth/email-already-in-use') {
+        setErr('That email is already in use. Try logging in, or use a different email.');
+        setFieldErrors({ email: 'Email already in use' });
         setEmailStatus('taken');
-      } else if (lower.includes('username') && lower.includes('exist')) {
-        setErr('that username is taken. pick another.');
-        setFieldErrors({ username: 'username already taken' });
+      } else if (message === 'Username already exists') {
+        setErr('That username is taken. Pick another.');
+        setFieldErrors({ username: 'Username already taken' });
         setUsernameStatus('taken');
       } else {
-        setErr(msg);
+        setErr('Please check your details and try again.');
       }
     } finally {
       setLoading(false);
@@ -155,83 +142,24 @@ export default function Signup(): React.ReactElement {
   const passwordInputCls = `kz-input pr-10 ${fieldErrors.password ? 'is-bad' : ''}`;
 
   return (
-    <div className="kz-auth-shell kz-fade-up">
-      {/* Visual side */}
-      <aside className="kz-auth-side">
-        <div className="kz-auth-emoji" style={{ top: '6%', left: '8%' }}>🎨</div>
-        <div className="kz-auth-emoji" style={{ top: '35%', right: '10%' }}>🖼️</div>
-        <div className="kz-auth-emoji" style={{ bottom: '20%', left: '12%' }}>🖌️</div>
-        <div className="kz-auth-emoji" style={{ bottom: '8%', right: '15%' }}>✨</div>
-
-        <Link to="/" className="relative flex items-center gap-2 z-10">
-          <span className="inline-block w-3 h-3 rounded-full bg-kartz-amber shadow-glowSm" />
-          <span className="font-display text-xl tracking-wide">
-            kartz<span className="text-kartz-amber">.</span>
-          </span>
-        </Link>
-
-        <div className="relative z-10 max-w-md">
-          <span className="kz-pill mb-4">
-            <Sparkles size={12} /> 1,200+ artworks · rwanda
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl xl:text-5xl leading-tight font-bold mb-4">
-            start your <span className="text-kartz-amber">{`collection`}</span> today.
-          </h2>
-          <p className="text-kartz-mute text-base sm:text-lg">
-            buy art in rwf, pay with mtn momo or airtel money. become an artist
-            whenever you're ready — we create your flutterwave subaccount in seconds.
-          </p>
-          <ul className="kz-feature-list">
-            <li>Pay with mobile money, cards, or international wallets</li>
-            <li>Artists keep <strong className="text-kartz-amber">{`95%`}</strong> of every sale</li>
-            <li>Verified Rwandan creators, real-time order tracking</li>
-          </ul>
-
-          <div className="mt-8 grid grid-cols-3 gap-3">
-            <div className="rounded-lg border border-kartz-line bg-kartz-panel/60 p-3 text-center">
-              <Wallet size={18} className="text-kartz-amber mx-auto mb-1" />
-              <p className="text-[10px] uppercase tracking-wider text-kartz-mute">momo · airtel</p>
-            </div>
-            <div className="rounded-lg border border-kartz-line bg-kartz-panel/60 p-3 text-center">
-              <Globe2 size={18} className="text-kartz-amber mx-auto mb-1" />
-              <p className="text-[10px] uppercase tracking-wider text-kartz-mute">cards · bank</p>
-            </div>
-            <div className="rounded-lg border border-kartz-line bg-kartz-panel/60 p-3 text-center">
-              <ShieldCheck size={18} className="text-kartz-amber mx-auto mb-1" />
-              <p className="text-[10px] uppercase tracking-wider text-kartz-mute">secure pay</p>
-            </div>
-          </div>
-        </div>
-
-        <p className="relative z-10 text-xs text-kartz-mute flex items-center gap-1.5">
-          <ShieldCheck size={12} /> your data is encrypted · no card required
-        </p>
-
-        <div className="relative z-10 mt-4 text-sm text-kartz-mute">
-          already have an account?{' '}
-          <Link to="/login" className="text-kartz-amber hover:underline font-semibold">
-            log in instead
-          </Link>
-        </div>
-      </aside>
+    <div className="kz-auth-shell">
+      <AuthSide
+        title="Start your collection."
+        text="Buy original work from artists in Rwanda, priced in RWF."
+        points={[
+          'Artists keep 95% of every sale',
+          'Open an artist account whenever you are ready',
+        ]}
+      />
 
       {/* Form side */}
       <div className="kz-auth-form-wrap">
         <div className="w-full max-w-md">
-          <div className="lg:hidden flex justify-center mb-6">
-            <Link to="/" className="flex items-center gap-2">
-              <span className="inline-block w-3 h-3 rounded-full bg-kartz-amber shadow-glowSm" />
-              <span className="font-display text-xl tracking-wide">
-                kartz<span className="text-kartz-amber">.</span>
-              </span>
-            </Link>
-          </div>
-
-          <h1 className="kz-section-title text-2xl sm:text-3xl">create your kartz account</h1>
-          <p className="kz-section-sub mb-6">
-            already a member?{' '}
-            <Link to="/login" className="text-kartz-amber hover:underline font-semibold">
-              log in
+          <h1 className="kz-title">Create your account</h1>
+          <p className="kz-sub mb-6">
+            Already a member?{' '}
+            <Link to="/login" className="kz-link">
+              Log in
             </Link>
           </p>
 
@@ -240,13 +168,13 @@ export default function Signup(): React.ReactElement {
               <div className="kz-error-banner" role="alert">
                 <X size={16} className="mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
-                  <strong className="font-semibold">{`sign up failed:`} </strong> {err}
+                  <strong className="font-semibold">Sign up failed:</strong> {err}
                 </div>
               </div>
             )}
 
             <div>
-              <label className="kz-label" htmlFor="signup-username">username</label>
+              <label className="kz-label" htmlFor="signup-username">Username</label>
               <div className="relative">
                 <input
                   id="signup-username"
@@ -263,21 +191,21 @@ export default function Signup(): React.ReactElement {
                   maxLength={30}
                 />
                 {usernameStatus === 'available' && (
-                  <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-kartz-amber pointer-events-none" />
+                  <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-accent pointer-events-none" />
                 )}
                 {(usernameStatus === 'taken' || usernameStatus === 'invalid') && (
-                  <X size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-red-400 pointer-events-none" />
+                  <X size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-bad pointer-events-none" />
                 )}
               </div>
               {fieldErrors.username ? (
                 <p className="kz-field-hint is-bad" role="alert">{fieldErrors.username}</p>
               ) : usernameStatus === 'checking' ? (
-                <p className={statusToHintClass(usernameStatus)}>checking availability…</p>
+                <p className={statusToHintClass(usernameStatus)}>Checking availability…</p>
               ) : usernameStatus === 'available' ? (
-                <p className={statusToHintClass(usernameStatus)}>{`✓ username available`}</p>
+                <p className={statusToHintClass(usernameStatus)}>{`username available`}</p>
               ) : usernameStatus === 'taken' ? (
                 <p className={statusToHintClass(usernameStatus)}>
-                  ⚠ already taken. pick another one.
+                  Already taken. Pick another one.
                 </p>
               ) : usernameStatus === 'invalid' ? (
                 <p className={statusToHintClass(usernameStatus)}>
@@ -287,7 +215,7 @@ export default function Signup(): React.ReactElement {
             </div>
 
             <div>
-              <label className="kz-label" htmlFor="signup-email">email</label>
+              <label className="kz-label" htmlFor="signup-email">Email</label>
               <div className="relative">
                 <input
                   id="signup-email"
@@ -303,32 +231,32 @@ export default function Signup(): React.ReactElement {
                   required
                 />
                 {emailStatus === 'available' && (
-                  <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-kartz-amber pointer-events-none" />
+                  <Check size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-accent pointer-events-none" />
                 )}
                 {(emailStatus === 'taken' || emailStatus === 'invalid') && (
-                  <X size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-red-400 pointer-events-none" />
+                  <X size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-bad pointer-events-none" />
                 )}
               </div>
               {fieldErrors.email ? (
                 <p className="kz-field-hint is-bad" role="alert">{fieldErrors.email}</p>
               ) : emailStatus === 'checking' ? (
-                <p className={statusToHintClass(emailStatus)}>checking availability…</p>
+                <p className={statusToHintClass(emailStatus)}>Checking availability…</p>
               ) : emailStatus === 'available' ? (
-                <p className={statusToHintClass(emailStatus)}>✓ email available</p>
+                <p className={statusToHintClass(emailStatus)}>Email available</p>
               ) : emailStatus === 'taken' ? (
                 <p className={statusToHintClass(emailStatus)}>
-                  ⚠ already registered.{' '}
+                  Already registered.{' '}
                   <Link to="/login" className="underline">
-                    log in?
+                    Log in?
                   </Link>
                 </p>
               ) : emailStatus === 'invalid' ? (
-                <p className={statusToHintClass(emailStatus)}>enter a valid email address</p>
+                <p className={statusToHintClass(emailStatus)}>Enter a valid email address</p>
               ) : null}
             </div>
 
             <div>
-              <label className="kz-label" htmlFor="signup-password">password (min 6 chars)</label>
+              <label className="kz-label" htmlFor="signup-password">Password (min 6 chars)</label>
               <div className="relative">
                 <input
                   id="signup-password"
@@ -348,7 +276,7 @@ export default function Signup(): React.ReactElement {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-kartz-mute hover:text-kartz-amber transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-mute hover:text-accent transition-colors"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -363,7 +291,7 @@ export default function Signup(): React.ReactElement {
                       />
                     ))}
                   </div>
-                  <span className="text-xs text-kartz-mute min-w-[3rem] text-right capitalize">
+                  <span className="text-xs text-mute min-w-[3rem] text-right capitalize">
                     {strength.label}
                   </span>
                 </div>
@@ -378,11 +306,11 @@ export default function Signup(): React.ReactElement {
               disabled={loading}
               className="kz-btn w-full justify-center mt-2"
             >
-              {loading ? <Spinner size={16} /> : 'create account'}
+              {loading ? <Spinner size={16} /> : 'Create account'}
             </button>
 
-            <p className="text-xs text-kartz-mute text-center">
-              by creating an account, you agree to kartz's terms of service
+            <p className="text-xs text-mute text-center">
+              By creating an account, you agree to Kartz's terms of service
               and privacy policy.
             </p>
           </form>

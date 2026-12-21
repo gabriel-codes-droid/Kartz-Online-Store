@@ -1,4 +1,6 @@
 // format.ts - shared formatting helpers
+import type { Artwork } from '../types';
+
 export function formatRWF(n: number | string | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return '—';
   const v = Math.round(Number(n));
@@ -15,4 +17,14 @@ export function timeAgo(iso: string | null | undefined): string {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+/** Artist id and public name, whichever shape the artwork's artist comes in. */
+export function artistOf(art: Pick<Artwork, 'artistId' | 'artistName'>): { id: string; name: string } {
+  const a = art.artistId;
+  if (a && typeof a === 'object') {
+    const id = (a as { _id?: string })._id || a.id || '';
+    return { id, name: art.artistName || a.displayName || a.username || '' };
+  }
+  return { id: a || '', name: art.artistName || '' };
 }
