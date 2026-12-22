@@ -19,6 +19,7 @@ import ResetPassword from './pages/ResetPassword';
 import ConsentBanner from './components/ConsentBanner';
 import Seo from './components/Seo';
 import Spinner from './components/Spinner';
+import Welcome from './components/Welcome';
 import { useAuth } from './auth-firebase';
 import type { Role } from './types';
 
@@ -165,6 +166,7 @@ export default function App(): React.ReactElement {
       </main>
       <Footer />
       <ConsentBanner />
+      <Welcome />
     </div>
   );
 }

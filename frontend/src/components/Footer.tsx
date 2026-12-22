@@ -2,6 +2,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { analyticsConfigured, CONSENT_OPEN_EVENT } from '../analytics';
+import AuthLink from './AuthLink';
 import Logo from './Logo';
 import LivePattern from './LivePattern';
 
@@ -18,8 +19,8 @@ export default function Footer(): React.ReactElement {
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
           <Link to="/explore" className="hover:text-accent">Browse art</Link>
-          <Link to="/signup" className="hover:text-accent">Sign up</Link>
-          <Link to="/login" className="hover:text-accent">Log in</Link>
+          <AuthLink to="/signup" className="hover:text-accent">Sign up</AuthLink>
+          <AuthLink to="/login" className="hover:text-accent">Log in</AuthLink>
           {analyticsConfigured && (
             <button
               type="button"

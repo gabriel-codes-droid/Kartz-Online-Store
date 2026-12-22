@@ -5,9 +5,11 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
 import { checkResetCode, resetPassword } from '../firebase-services';
+import AuthLink from '../components/AuthLink';
 import AuthSide from '../components/AuthSide';
 import { useAuth } from '../auth-firebase';
 import Spinner from '../components/Spinner';
+import { playWelcome } from '../components/Welcome';
 
 type TokenState = 'checking' | 'valid' | 'invalid' | 'expired' | 'used';
 
@@ -82,7 +84,8 @@ export default function ResetPassword(): React.ReactElement {
       // Short pause so the success message can be read
       setTimeout(async () => {
         try {
-          await login(email, password);
+          const user = await login(email, password);
+          await playWelcome(user.displayName || user.username);
           nav('/', { replace: true });
         } catch {
           nav('/login', { replace: true });
@@ -145,9 +148,9 @@ export default function ResetPassword(): React.ReactElement {
 
             <p className="text-xs text-mute text-center mt-6">
               Remembered it?{' '}
-              <Link to="/login" className="kz-link">
+              <AuthLink to="/login" className="kz-link">
                 Back to log in
-              </Link>
+              </AuthLink>
             </p>
           </div>
         </div>

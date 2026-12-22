@@ -3,9 +3,9 @@
 // file (the backend is designed to not leak which addresses exist),
 // but the messaging stays honest about what happens next.
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Mail, ArrowLeft, ShieldCheck, Check, Loader2 } from 'lucide-react';
 import { requestPasswordReset } from '../firebase-services';
+import AuthLink from '../components/AuthLink';
 import AuthSide from '../components/AuthSide';
 
 export default function ForgotPassword(): React.ReactElement {
@@ -78,18 +78,18 @@ export default function ForgotPassword(): React.ReactElement {
                 </button>
                 .
               </p>
-              <Link to="/login" className="kz-btn-ghost w-full justify-center">
+              <AuthLink to="/login" className="kz-btn-ghost w-full justify-center">
                 <ArrowLeft size={14} /> Back to log in
-              </Link>
+              </AuthLink>
             </div>
           ) : (
             <>
               <h1 className="kz-title">Reset your password</h1>
               <p className="kz-sub mb-6">
                 Remember it?{' '}
-                <Link to="/login" className="kz-link">
+                <AuthLink to="/login" className="kz-link">
                   Log in instead
-                </Link>
+                </AuthLink>
               </p>
 
               <form onSubmit={submit} className="space-y-4" noValidate>
@@ -135,9 +135,9 @@ export default function ForgotPassword(): React.ReactElement {
 
                 <p className="text-xs text-mute text-center">
                   No account?{' '}
-                  <Link to="/signup" className="kz-link">
+                  <AuthLink to="/signup" className="kz-link">
                     Create one
-                  </Link>
+                  </AuthLink>
                 </p>
               </form>
             </>

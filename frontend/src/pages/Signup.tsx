@@ -1,13 +1,15 @@
 // Signup.tsx - split-screen signup with live username availability,
 // password strength meter, and friendly error surfacing.
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Check, X, Eye, EyeOff, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
 import { track } from '../analytics';
+import AuthLink from '../components/AuthLink';
 import AuthSide from '../components/AuthSide';
 import { isUsernameTaken } from '../firebase-services';
-import Spinner from '../components/Spinner';
+import { playWelcome } from '../components/Welcome';
+import Working from '../components/Working';
 
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,30}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -84,8 +86,9 @@ export default function Signup(): React.ReactElement {
 
   const strength = passwordStrength(password);
 
-  async function submit(e: React.FormEvent): Promise<void> {
+  async function submit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+    const button = e.currentTarget.querySelector('[type=submit]');
     setErr('');
     setFieldErrors({});
 
@@ -112,12 +115,13 @@ export default function Signup(): React.ReactElement {
 
     setLoading(true);
     try {
-      await signup({
+      const user = await signup({
         username: username.trim(),
         email: email.trim(),
         password,
       });
       track('sign_up', { method: 'password' });
+      await playWelcome(user.displayName || user.username, { isNew: true, from: button });
       nav('/', { replace: true });
     } catch (e2) {
       const { code = '', message = '' } = e2 as { code?: string; message?: string };
@@ -144,6 +148,7 @@ export default function Signup(): React.ReactElement {
   return (
     <div className="kz-auth-shell">
       <AuthSide
+        busy={loading}
         title="Start your collection."
         text="Buy original work from artists in Rwanda, priced in RWF."
         points={[
@@ -158,9 +163,9 @@ export default function Signup(): React.ReactElement {
           <h1 className="kz-title">Create your account</h1>
           <p className="kz-sub mb-6">
             Already a member?{' '}
-            <Link to="/login" className="kz-link">
+            <AuthLink to="/login" className="kz-link">
               Log in
-            </Link>
+            </AuthLink>
           </p>
 
           <form onSubmit={submit} className="space-y-4" noValidate>
@@ -246,9 +251,9 @@ export default function Signup(): React.ReactElement {
               ) : emailStatus === 'taken' ? (
                 <p className={statusToHintClass(emailStatus)}>
                   Already registered.{' '}
-                  <Link to="/login" className="underline">
+                  <AuthLink to="/login" className="underline">
                     Log in?
-                  </Link>
+                  </AuthLink>
                 </p>
               ) : emailStatus === 'invalid' ? (
                 <p className={statusToHintClass(emailStatus)}>Enter a valid email address</p>
@@ -306,7 +311,7 @@ export default function Signup(): React.ReactElement {
               disabled={loading}
               className="kz-btn w-full justify-center mt-2"
             >
-              {loading ? <Spinner size={16} /> : 'Create account'}
+              {loading ? <Working label="Creating your account" /> : 'Create account'}
             </button>
 
             <p className="text-xs text-mute text-center">

@@ -6,13 +6,15 @@ interface AuthSideProps {
   title: string;
   text: string;
   points?: string[];
+  /** Sends ripples through the pattern while the form is working. */
+  busy?: boolean;
 }
 
-export default function AuthSide({ title, text, points = [] }: AuthSideProps): React.ReactElement {
+export default function AuthSide({ title, text, points = [], busy = false }: AuthSideProps): React.ReactElement {
   return (
     <aside className="hidden lg:flex flex-col border-r border-line bg-panel">
       <div className="flex-1 min-h-[200px]">
-        <LivePattern size={150} />
+        <LivePattern size={150} rippling={busy} />
       </div>
       <div className="p-10 xl:p-12">
         <p className="font-display text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight">{title}</p>

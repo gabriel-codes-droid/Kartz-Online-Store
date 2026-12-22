@@ -15,8 +15,16 @@ interface Tile {
   bold: boolean;
 }
 
-export default function LivePattern({ size = 120 }: { size?: number }): React.ReactElement {
+export default function LivePattern({
+  size = 120,
+  rippling = false,
+}: {
+  size?: number;
+  /** Keep sending ripples from the middle. */
+  rippling?: boolean;
+}): React.ReactElement {
   const box = useRef<SVGSVGElement | null>(null);
+  const rippleFromMiddle = useRef<() => void>(() => undefined);
   const [area, setArea] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
@@ -84,18 +92,31 @@ export default function LivePattern({ size = 120 }: { size?: number }): React.Re
     const leave = (): void => { pointer = null; ask(); };
     const down = (e: PointerEvent): void => { ripple = { ...at(e), start: performance.now() }; ask(); };
 
+    rippleFromMiddle.current = () => {
+      ripple = { x: area.w / 2, y: area.h / 2, start: performance.now() };
+      ask();
+    };
+
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', leave);
     el.addEventListener('pointercancel', leave);
     el.addEventListener('pointerdown', down);
     return () => {
       cancelAnimationFrame(frame);
+      rippleFromMiddle.current = () => undefined;
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerleave', leave);
       el.removeEventListener('pointercancel', leave);
       el.removeEventListener('pointerdown', down);
     };
   }, [tiles, area, size]);
+
+  useEffect(() => {
+    if (!rippling) return;
+    rippleFromMiddle.current();
+    const timer = setInterval(() => rippleFromMiddle.current(), 1100);
+    return () => clearInterval(timer);
+  }, [rippling]);
 
   return (
     <svg ref={box} className="block w-full h-full overflow-hidden" style={{ background: WHITE }} aria-hidden="true">

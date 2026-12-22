@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
 import { useTheme } from '../theme';
+import AuthLink from './AuthLink';
 import Logo from './Logo';
 import NotificationBell from './NotificationBell';
 
@@ -117,8 +118,8 @@ export default function Navbar(): React.ReactElement {
           <div className="hidden md:flex items-center gap-2">
             {!user && (
               <>
-                <Link to="/login" className="kz-btn-ghost text-sm">Log in</Link>
-                <Link to="/signup" className="kz-btn text-sm">Sign up</Link>
+                <AuthLink to="/login" className="kz-btn-ghost text-sm">Log in</AuthLink>
+                <AuthLink to="/signup" className="kz-btn text-sm">Sign up</AuthLink>
               </>
             )}
             {user && user.role === 'user' && (
@@ -280,20 +281,20 @@ export default function Navbar(): React.ReactElement {
             <div className="mt-6 pt-4 border-t border-line space-y-2">
               {!user && (
                 <>
-                  <Link
+                  <AuthLink
                     to="/login"
                     onClick={() => setIsDrawerOpen(false)}
                     className="kz-btn-ghost w-full justify-center"
                   >
                     Log in
-                  </Link>
-                  <Link
+                  </AuthLink>
+                  <AuthLink
                     to="/signup"
                     onClick={() => setIsDrawerOpen(false)}
                     className="kz-btn w-full justify-center"
                   >
                     Sign up
-                  </Link>
+                  </AuthLink>
                 </>
               )}
               {user && user.role === 'user' && (

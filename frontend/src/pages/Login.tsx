@@ -4,8 +4,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, X, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
 import { track } from '../analytics';
+import AuthLink from '../components/AuthLink';
 import AuthSide from '../components/AuthSide';
-import Spinner from '../components/Spinner';
+import { playWelcome } from '../components/Welcome';
+import Working from '../components/Working';
 
 export default function Login(): React.ReactElement {
   const { login } = useAuth();
@@ -18,8 +20,9 @@ export default function Login(): React.ReactElement {
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [loading, setLoading] = useState<boolean>(false);
 
-  async function submit(e: React.FormEvent): Promise<void> {
+  async function submit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+    const button = e.currentTarget.querySelector('[type=submit]');
     setErr('');
     setFieldErrors({});
 
@@ -36,8 +39,9 @@ export default function Login(): React.ReactElement {
 
     setLoading(true);
     try {
-      await login(identifier.trim(), password);
+      const user = await login(identifier.trim(), password);
       track('login', { method: 'password' });
+      await playWelcome(user.displayName || user.username, { from: button });
       const next = params.get('next') || '/';
       nav(next, { replace: true });
     } catch (e2) {
@@ -57,6 +61,7 @@ export default function Login(): React.ReactElement {
   return (
     <div className="kz-auth-shell">
       <AuthSide
+        busy={loading}
         title="Welcome back."
         text="Log in to buy art, follow your orders, or manage the work you sell."
         points={[
@@ -71,9 +76,9 @@ export default function Login(): React.ReactElement {
           <h1 className="kz-title">Welcome back</h1>
           <p className="kz-sub mb-6">
             New here?{' '}
-            <Link to="/signup" className="kz-link">
+            <AuthLink to="/signup" className="kz-link">
               Create an account
-            </Link>
+            </AuthLink>
           </p>
 
           <form onSubmit={submit} className="space-y-4" noValidate>
@@ -142,7 +147,7 @@ export default function Login(): React.ReactElement {
               disabled={loading}
               className="kz-btn w-full justify-center mt-2"
             >
-              {loading ? <Spinner size={16} /> : 'Log in'}
+              {loading ? <Working label="Logging in" /> : 'Log in'}
             </button>
 
             <p className="text-xs text-mute text-center">
