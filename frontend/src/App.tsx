@@ -1,6 +1,6 @@
 // App.tsx - top-level routing. Wraps the page tree in Navbar + Footer.
 import React, { lazy, Suspense } from 'react';
-import { Link, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Link, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -49,6 +49,16 @@ function PrivateSeo(): React.ReactElement | null {
   return hit ? <Seo title={`${hit[1]} | Kartz`} noindex /> : null;
 }
 
+// Start each new page at the top. Back and forward keep the browser's position.
+function ScrollToTop(): null {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  React.useEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, type]);
+  return null;
+}
+
 function NotFound(): React.ReactElement {
   return (
     <div className="kz-page py-20">
@@ -85,6 +95,7 @@ export default function App(): React.ReactElement {
   return (
     <div className="min-h-screen flex flex-col">
       <PrivateSeo />
+      <ScrollToTop />
       <Navbar />
       <main className="flex-1">
         <Routes>

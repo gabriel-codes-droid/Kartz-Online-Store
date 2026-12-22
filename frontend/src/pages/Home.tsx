@@ -5,7 +5,8 @@ import { ArrowRight, Search } from 'lucide-react';
 import { getCatalogue } from '../firebase-services';
 import ArtCard, { ArtGrid, ArtGridSkeleton } from '../components/ArtCard';
 import ArtImage from '../components/ArtImage';
-import Pattern from '../components/Pattern';
+import EarningsBar from '../components/EarningsBar';
+import LivePattern from '../components/LivePattern';
 import Seo from '../components/Seo';
 import { artistOf, formatRWF } from '../components/format';
 import { useAuth } from '../auth-firebase';
@@ -89,7 +90,7 @@ export default function Home(): React.ReactElement {
               </span>
             </Link>
           ) : (
-            <Pattern size={206} />
+            <LivePattern size={206} />
           )}
         </div>
       </section>
@@ -150,17 +151,7 @@ export default function Home(): React.ReactElement {
       <section className="border-y border-line bg-panel">
         <div className="kz-page py-16 md:py-20">
           <h2 className="kz-title">Artists keep 95%</h2>
-          <p className="kz-sub max-w-xl">When a piece sells for 100,000 RWF, this is where the money goes.</p>
-          <div className="mt-8 flex h-24 sm:h-28">
-            <div className="flex-1 bg-ink text-paper p-4 flex flex-col justify-end">
-              <span className="font-display text-2xl sm:text-4xl font-extrabold tabular-nums">95,000 RWF</span>
-              <span className="text-sm">to the artist</span>
-            </div>
-            <div className="w-[5%] bg-accent" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-sm text-right">
-            <strong className="tabular-nums">5,000 RWF</strong> to run Kartz
-          </p>
+          <EarningsBar />
         </div>
       </section>
     </>

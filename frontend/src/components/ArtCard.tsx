@@ -38,7 +38,7 @@ export default function ArtCard({ art }: { art: Artwork }): React.ReactElement {
       onClick={() => trackArt('select_item', art)}
       className="group block min-w-0"
     >
-      <div className="relative aspect-[4/5] overflow-hidden bg-line">
+      <div className="kz-reveal relative aspect-[4/5] overflow-hidden bg-line">
         <ArtImage
           src={art.imageUrl}
           alt={title}

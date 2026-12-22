@@ -1,6 +1,6 @@
 // AuthSide.tsx - pattern + message panel beside the account forms (desktop only)
 import React from 'react';
-import Pattern from './Pattern';
+import LivePattern from './LivePattern';
 
 interface AuthSideProps {
   title: string;
@@ -12,7 +12,7 @@ export default function AuthSide({ title, text, points = [] }: AuthSideProps): R
   return (
     <aside className="hidden lg:flex flex-col border-r border-line bg-panel">
       <div className="flex-1 min-h-[200px]">
-        <Pattern size={150} />
+        <LivePattern size={150} />
       </div>
       <div className="p-10 xl:p-12">
         <p className="font-display text-3xl xl:text-4xl font-extrabold tracking-tight leading-tight">{title}</p>

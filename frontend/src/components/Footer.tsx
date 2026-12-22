@@ -3,13 +3,13 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { analyticsConfigured, CONSENT_OPEN_EVENT } from '../analytics';
 import Logo from './Logo';
-import Pattern from './Pattern';
+import LivePattern from './LivePattern';
 
 export default function Footer(): React.ReactElement {
   return (
     <footer className="mt-20">
       <div className="h-10">
-        <Pattern size={40} />
+        <LivePattern size={40} />
       </div>
       <div className="kz-page py-10 flex flex-col sm:flex-row gap-6 sm:items-center justify-between">
         <div>

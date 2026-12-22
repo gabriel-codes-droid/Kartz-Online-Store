@@ -50,8 +50,20 @@ html.dark {
     @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 font-semibold whitespace-nowrap
            border transition-colors active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed;
   }
-  .kz-btn { @apply bg-accent border-accent text-on-accent hover:bg-ink hover:border-ink hover:text-paper; }
-  .kz-btn-ghost { @apply border-ink/30 text-ink hover:border-ink hover:bg-ink hover:text-paper; }
+  .kz-btn { @apply bg-accent border-accent text-on-accent; }
+  .kz-btn-ghost { @apply border-ink/30 text-ink; }
+  /* Ink slides in along a diamond's edge */
+  .kz-btn, .kz-btn-ghost {
+    background-image: linear-gradient(135deg, rgb(var(--ink)) 50%, transparent 50%);
+    background-size: calc(200% + 4rem) 100%; /* wide enough for the slant to clear narrow buttons */
+    background-position: 100% 0;
+    background-origin: border-box;
+    transition: background-position 0.35s cubic-bezier(0.65, 0, 0.25, 1), color 0.2s, border-color 0.2s;
+  }
+  .kz-btn:hover:not(:disabled), .kz-btn-ghost:hover:not(:disabled) {
+    @apply border-ink text-paper;
+    background-position: 0 0;
+  }
   .kz-icon-btn {
     @apply inline-flex items-center justify-center w-10 h-10 text-ink hover:text-accent transition-colors;
   }
@@ -112,6 +124,18 @@ html.dark {
   .kz-drawer { @apply fixed inset-0 bg-black/60 z-[60]; }
   .kz-drawer-panel { @apply absolute inset-y-0 right-0 w-72 bg-paper border-l border-line p-4 overflow-y-auto; }
 
+  .kz-range {
+    @apply appearance-none h-6 bg-transparent cursor-pointer;
+  }
+  .kz-range::-webkit-slider-runnable-track { @apply h-0.5 bg-ink; }
+  .kz-range::-moz-range-track { @apply h-0.5 bg-ink; }
+  .kz-range::-webkit-slider-thumb {
+    @apply appearance-none w-5 h-5 -mt-[9px] bg-accent rotate-45 transition-transform;
+  }
+  .kz-range::-moz-range-thumb { @apply w-5 h-5 rounded-none border-0 bg-accent rotate-45 transition-transform; }
+  .kz-range:active::-webkit-slider-thumb { transform: rotate(135deg) scale(1.25); }
+  .kz-range:active::-moz-range-thumb { transform: rotate(135deg) scale(1.25); }
+
   /* Upload steps */
   .kz-step-dot { @apply w-2.5 h-2.5 rotate-45 bg-line; }
   .kz-step-dot.is-done { @apply bg-ink; }
@@ -137,6 +161,35 @@ html.dark {
   to { opacity: 1; transform: none; }
 }
 .kz-fade-up { animation: kz-fade-up 0.3s ease-out both; }
+
+/* === Imigongo motion === */
+.kz-ring {
+  transform: rotate(calc(var(--turn, 0) * 90deg)) scale(calc(1 - var(--turn, 0) * 0.22));
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.kz-logo path { transform-origin: 16px 16px; transition: transform 0.5s cubic-bezier(0.65, 0, 0.25, 1); }
+.kz-logo:hover path:nth-child(2) { transform: rotate(90deg); }
+.kz-logo:hover path:nth-child(3) { transform: rotate(-90deg) scale(1.35); }
+
+/* Theme switch: theme.tsx cuts both snapshots into diamonds over this red */
+::view-transition-image-pair(root) { background: rgb(var(--pattern-red)); isolation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.kz-switching *, .kz-switching *::before, .kz-switching *::after { transition: none !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes kz-reveal {
+      from { clip-path: polygon(50% 35%, 65% 50%, 50% 65%, 35% 50%); }
+      to { clip-path: polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%); }
+    }
+    @keyframes kz-wipe {
+      from { clip-path: inset(0 100% 0 0); }
+      to { clip-path: inset(0); }
+    }
+    .kz-reveal { animation: kz-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    .kz-wipe { animation: kz-wipe linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

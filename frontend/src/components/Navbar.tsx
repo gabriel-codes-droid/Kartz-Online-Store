@@ -94,7 +94,7 @@ export default function Navbar(): React.ReactElement {
 
         <div className="ml-auto flex items-center gap-2">
           <button
-            onClick={toggleTheme}
+            onClick={(e) => toggleTheme(e.currentTarget)}
             className="kz-icon-btn"
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
             title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
