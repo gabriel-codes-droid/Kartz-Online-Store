@@ -36,7 +36,7 @@ export default function ArtistProfile(): React.ReactElement {
         <Seo
           title={`${name}: original art for sale | Kartz`}
           description={`See and buy original artworks by ${name} on Kartz.`}
-          image={items[0]?.imageUrl || undefined}
+          image={items.map((a) => a.imageUrl).find((u) => /^https?:/.test(u))}
           noindex={items.length === 0}
         />
       )}

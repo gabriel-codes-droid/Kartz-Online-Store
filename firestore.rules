@@ -12,11 +12,6 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
     
-    function isArtist() {
-      return isAuthenticated() && 
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'artist';
-    }
-    
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
@@ -90,13 +85,52 @@ service cloud.firestore {
     // Artworks collection
     match /artworks/{artworkId} {
       allow read: if true; // Public read access
-      allow create: if isArtist() &&
-                     request.resource.data.artistId == request.auth.uid;
-      allow update: if isArtist() && 
+      allow create: if isSeller() && validArtwork() &&
+                     request.resource.data.artistId == request.auth.uid &&
+                     request.resource.data.sold == false &&
+                     request.resource.data.createdAt == request.time;
+      allow update: if isAuthenticated() &&
                      resource.data.artistId == request.auth.uid &&
-                     request.resource.data.artistId == request.auth.uid;
-      allow delete: if isArtist() && 
-                     resource.data.artistId == request.auth.uid;
+                     isSeller() && validArtwork() &&
+                     !request.resource.data.diff(resource.data).affectedKeys()
+                       .hasAny(['artistId', 'artistName', 'createdAt']);
+      allow delete: if isAuthenticated() &&
+                     ((resource.data.artistId == request.auth.uid && resource.data.sold == false) || isAdmin());
+
+      // One document per person who likes the artwork
+      match /likes/{userId} {
+        allow read: if true;
+        allow create: if isOwner(userId) &&
+                       exists(/databases/$(database)/documents/artworks/$(artworkId)) &&
+                       request.resource.data.keys().hasOnly(['createdAt']);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    function isSeller() {
+      return isAuthenticated() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['artist', 'admin'];
+    }
+
+    function validArtwork() {
+      let data = request.resource.data;
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             shortText(data.get('description', ''), 5000) &&
+             data.price is int && data.price > 0 && data.price <= 1000000000 &&
+             data.category in ['painting', 'drawing', 'photography', 'digital', 'sculpture', 'other'] &&
+             shortText(data.imageUrl, 60000) &&
+             shortText(data.artistName, 60);
+    }
+
+    // Full-size photos, kept apart so lists stay light. Written with the artwork.
+    match /artworkImages/{artworkId} {
+      allow get: if true;
+      allow create: if isAuthenticated() &&
+                     request.resource.data.keys().hasOnly(['data']) &&
+                     shortText(request.resource.data.data, 800000) &&
+                     getAfter(/databases/$(database)/documents/artworks/$(artworkId)).data.artistId == request.auth.uid;
+      allow delete: if isAuthenticated() &&
+                     (get(/databases/$(database)/documents/artworks/$(artworkId)).data.artistId == request.auth.uid || isAdmin());
     }
     
     // Orders collection
@@ -105,25 +139,85 @@ service cloud.firestore {
                   (resource.data.buyerId == request.auth.uid || 
                    resource.data.artistId == request.auth.uid ||
                    isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAdmin();
+      allow create: if isAuthenticated() && validOrder();
+      allow update: if isAuthenticated() && (cancelsOrder() || confirmsPayment() || isAdmin());
+    }
+
+    // The price, names and artist must match the artwork being ordered.
+    function validOrder() {
+      let data = request.resource.data;
+      let art = get(/databases/$(database)/documents/artworks/$(data.artworkId)).data;
+      return data.keys().hasOnly(['artworkId', 'artworkTitle', 'buyerId', 'buyerName', 'artistId', 'artistName',
+                                  'amount', 'commission', 'artistEarnings', 'currency', 'orderRef', 'status',
+                                  'customerEmail', 'customerPhone', 'createdAt', 'updatedAt']) &&
+             data.buyerId == request.auth.uid &&
+             data.buyerName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username &&
+             art.sold == false &&
+             art.artistId != request.auth.uid &&
+             data.artistId == art.artistId &&
+             data.artistName == art.artistName &&
+             data.artworkTitle == art.title &&
+             data.amount == art.price &&
+             data.commission == math.round(art.price * 0.05) &&
+             data.artistEarnings == data.amount - data.commission &&
+             data.currency == 'RWF' &&
+             shortText(data.orderRef, 40) &&
+             data.status == 'pending_payment' &&
+             shortText(data.customerEmail, 200) &&
+             data.customerPhone.matches('^([+]?250|0)7[2389][0-9]{7}$') &&
+             data.createdAt == request.time;
+    }
+
+    function cancelsOrder() {
+      return request.auth.uid in [resource.data.buyerId, resource.data.artistId] &&
+             resource.data.status == 'pending_payment' &&
+             request.resource.data.status == 'cancelled' &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    // Only the artist can say the money arrived, and the piece is sold with it.
+    function confirmsPayment() {
+      return resource.data.artistId == request.auth.uid &&
+             resource.data.status == 'pending_payment' &&
+             request.resource.data.status == 'paid' &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt']) &&
+             getAfter(/databases/$(database)/documents/artworks/$(resource.data.artworkId)).data.sold == true;
     }
     
     // Notifications collection
     match /notifications/{notificationId} {
       allow read: if isAuthenticated() && 
                   resource.data.userId == request.auth.uid;
-      allow create: if isAdmin();
+      allow create: if isAuthenticated() && (validOrderNotice(notificationId) || isAdmin());
       allow update: if isAuthenticated() && 
-                     resource.data.userId == request.auth.uid;
+                     resource.data.userId == request.auth.uid &&
+                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'updatedAt']);
       allow delete: if isAuthenticated() && 
                      resource.data.userId == request.auth.uid;
+    }
+
+    // A buyer or artist can only tell the other one about a real change to
+    // their shared order. The wording lives in the app, not in the document.
+    function validOrderNotice(notificationId) {
+      let data = request.resource.data;
+      let order = getAfter(/databases/$(database)/documents/orders/$(data.orderId)).data;
+      return data.keys().hasOnly(['userId', 'type', 'orderId', 'artworkTitle', 'read', 'createdAt']) &&
+             notificationId == data.orderId + '_' + data.type &&
+             data.artworkTitle == order.artworkTitle &&
+             data.read == false &&
+             data.createdAt == request.time &&
+             ((order.buyerId == request.auth.uid && data.userId == order.artistId &&
+               ((data.type == 'new_order' && order.status == 'pending_payment') ||
+                (data.type == 'order_cancelled' && order.status == 'cancelled'))) ||
+              (order.artistId == request.auth.uid && data.userId == order.buyerId &&
+               ((data.type == 'order_paid' && order.status == 'paid') ||
+                (data.type == 'order_cancelled' && order.status == 'cancelled'))));
     }
     
     // Password resets collection
     match /passwordResets/{resetId} {
       allow read: if isAdmin();
-      allow create: if true; // Allow anyone to request password reset
+      allow create: if false; // Firebase Auth sends the reset emails
       allow update: if isAdmin();
     }
   }

@@ -4,9 +4,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Check, X, AlertTriangle, Loader2 } from 'lucide-react';
-import api from '../api';
+import { checkResetCode, resetPassword } from '../firebase-services';
 import AuthSide from '../components/AuthSide';
-import { setToken } from '../api';
 import { useAuth } from '../auth-firebase';
 import Spinner from '../components/Spinner';
 
@@ -24,11 +23,12 @@ function passwordStrength(p: string): { score: 0 | 1 | 2 | 3; label: string } {
 
 export default function ResetPassword(): React.ReactElement {
   const [params] = useSearchParams();
-  const token = params.get('token') || '';
+  const token = params.get('oobCode') || '';
   const nav = useNavigate();
   const { login } = useAuth();
 
   const [state, setState] = useState<TokenState>('checking');
+  const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirm, setConfirm] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -46,21 +46,13 @@ export default function ResetPassword(): React.ReactElement {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await api.get<{ valid: boolean; reason?: string }>(
-          `/auth/reset-password/${encodeURIComponent(token)}`
-        );
+        const address = await checkResetCode(token);
         if (cancelled) return;
-        if (data.valid) {
-          setState('valid');
-        } else if (data.reason === 'expired') {
-          setState('expired');
-        } else if (data.reason === 'used') {
-          setState('used');
-        } else {
-          setState('invalid');
-        }
-      } catch {
-        if (!cancelled) setState('invalid');
+        setEmail(address);
+        setState('valid');
+      } catch (e) {
+        if (cancelled) return;
+        setState((e as { code?: string }).code === 'auth/expired-action-code' ? 'expired' : 'invalid');
       }
     })();
     return () => {
@@ -85,31 +77,23 @@ export default function ResetPassword(): React.ReactElement {
     }
     setLoading(true);
     try {
-      const { data } = await api.post<{
-        ok: boolean;
-        token: string;
-        user: import('../types').User;
-      }>('/auth/reset-password', { token, password });
-      setToken(data.token);
+      await resetPassword(token, password);
       setDone(true);
-      // auto-redirect to home after a short pause so the success state is visible
+      // Short pause so the success message can be read
       setTimeout(async () => {
         try {
-          await login(data.user.email, password);
+          await login(email, password);
+          nav('/', { replace: true });
         } catch {
-          // ignore — token is already set, page refresh will pick it up
+          nav('/login', { replace: true });
         }
-        nav('/', { replace: true });
       }, 1200);
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      const msg = ax?.response?.data?.error || 'Reset failed. Try requesting a new link.';
-      setErr(msg);
-      // if the server says the link is bad, flip the state too
-      const lower = msg.toLowerCase();
-      if (lower.includes('expired')) setState('expired');
-      else if (lower.includes('used')) setState('used');
-      else if (lower.includes('invalid')) setState('invalid');
+      const { code } = e2 as { code?: string };
+      if (code === 'auth/expired-action-code') setState('expired');
+      else if (code === 'auth/invalid-action-code') setState('invalid');
+      else if (code === 'auth/weak-password') setErr('Choose a stronger password.');
+      else setErr('Reset failed. Try requesting a new link.');
     } finally {
       setLoading(false);
     }

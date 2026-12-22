@@ -1,13 +1,12 @@
-// BuyModal - collects email + phone, starts the Flutterwave charge,
-// then redirects to /order/:id on success.
+// BuyModal - collects the buyer's contact details and sends the artist an order.
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
-import api from '../api';
+import { createOrder } from '../firebase-services';
 import { useAuth } from '../auth-firebase';
 import Spinner from './Spinner';
-import { formatRWF } from './format';
-import type { Artwork, Order } from '../types';
+import { artistOf, cleanRwandaPhone, formatRWF } from './format';
+import type { Artwork } from '../types';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,23 +38,23 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
       setErr('Enter a valid email');
       return;
     }
-    if (!phone) {
-      setErr('Phone is required for mobile money');
+    const cleanPhone = cleanRwandaPhone(phone);
+    if (!cleanPhone) {
+      setErr('Enter a Rwandan mobile number, like 0788 123 456');
       return;
     }
     setLoading(true);
     try {
-      const artId = art._id || art.id;
-      const { data } = await api.post<{ order: Order }>('/orders', {
-        artworkId: artId,
+      const order = await createOrder({
+        artworkId: art._id || art.id || '',
         customerEmail: email.trim().toLowerCase(),
-        customerPhone: phone.trim(),
+        customerPhone: cleanPhone,
       });
       onClose();
-      nav(`/order/${data.order.id}`);
+      nav(`/order/${order.id}`);
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      setErr(ax?.response?.data?.error || 'Could not start payment');
+      const { code, message } = e2 as { code?: string; message?: string };
+      setErr((!code && message) || 'Could not send your order. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -75,7 +74,7 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
       >
         <div className="flex items-start justify-between mb-3">
           <div>
-            <h2 id="buy-title" className="font-display text-xl font-extrabold">Buy with mobile money</h2>
+            <h2 id="buy-title" className="font-display text-xl font-extrabold">Order this piece</h2>
             <p className="text-xs text-mute">
               {art.title}, {formatRWF(art.price)}
             </p>
@@ -101,7 +100,7 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
             />
           </div>
           <div>
-            <label className="kz-label" htmlFor="buy-phone">Mobile money number (MTN or Airtel Rwanda)</label>
+            <label className="kz-label" htmlFor="buy-phone">Phone number (MTN or Airtel Rwanda)</label>
             <input
               id="buy-phone"
               className="kz-input"
@@ -112,14 +111,14 @@ export default function BuyModal({ art, onClose }: BuyModalProps): React.ReactEl
               placeholder="0788 123 456"
             />
             <p className="text-xs text-mute mt-1">
-              We'll send a prompt to this number. Approve it on your phone to
-              complete the purchase.
+              Nothing is charged now. {artistOf(art).name || 'The artist'} gets your number and email
+              to arrange mobile money payment and delivery with you.
             </p>
           </div>
           {err && <p className="text-sm text-bad">{err}</p>}
           <div className="flex items-center gap-2 pt-1">
             <button type="submit" disabled={loading} className="kz-btn flex-1">
-              {loading ? <Spinner size={16} /> : 'Pay ' + formatRWF(art.price)}
+              {loading ? <Spinner size={16} /> : 'Send order'}
             </button>
             <button type="button" onClick={onClose} className="kz-btn-ghost">
               Cancel

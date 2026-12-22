@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, ShieldCheck, Wallet, Phone, User as UserIcon, FileText } from 'lucide-react';
 import { useAuth } from '../auth-firebase';
 import AuthSide from '../components/AuthSide';
+import { cleanRwandaPhone } from '../components/format';
 import Spinner from '../components/Spinner';
 import type { MobileProvider } from '../types';
 
@@ -39,8 +40,8 @@ export default function BecomeArtist(): React.ReactElement {
       setErr('Display name needs at least 2 characters');
       return;
     }
-    const cleanPhone = phone.replace(/[\s-]/g, '');
-    if (!/^(\+?250|0)7[2389]\d{7}$/.test(cleanPhone)) {
+    const cleanPhone = cleanRwandaPhone(phone);
+    if (!cleanPhone) {
       setErr('Enter a Rwandan mobile number, like 0788 123 456');
       return;
     }
@@ -183,7 +184,7 @@ export default function BecomeArtist(): React.ReactElement {
             </button>
 
             <p className="text-xs text-mute">
-              Your earnings are sent to this mobile money number, so check it is right.
+              Your number stays private. It is where your earnings go, so check it is right.
             </p>
           </form>
         </div>

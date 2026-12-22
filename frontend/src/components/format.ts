@@ -28,3 +28,9 @@ export function artistOf(art: Pick<Artwork, 'artistId' | 'artistName'>): { id: s
   }
   return { id: a || '', name: art.artistName || '' };
 }
+
+/** A Rwandan mobile number without spaces, or '' when it is not one. */
+export function cleanRwandaPhone(value: string): string {
+  const digits = value.replace(/[\s-]/g, '');
+  return /^(\+?250|0)7[2389]\d{7}$/.test(digits) ? digits : '';
+}

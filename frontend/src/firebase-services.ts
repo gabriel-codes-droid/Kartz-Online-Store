@@ -7,13 +7,16 @@ import {
   addDoc, 
   updateDoc, 
   deleteDoc, 
+  setDoc,
   query, 
   where, 
   orderBy, 
   limit, 
   serverTimestamp,
   Timestamp,
-  writeBatch
+  writeBatch,
+  getCountFromServer,
+  type WriteBatch
 } from 'firebase/firestore';
 import { 
   createUserWithEmailAndPassword, 
@@ -31,6 +34,7 @@ import {
   deleteObject 
 } from 'firebase/storage';
 import { auth, db, storage } from './firebase';
+import type { ArtworkPhoto } from './image';
 import type { User, Artwork, Order, Notification, UpgradePayload } from './types';
 
 // ==================== AUTHENTICATION ====================
@@ -253,43 +257,57 @@ export async function createArtwork(data: {
   description?: string;
   price: number;
   category: string;
-  imageUrl?: string;
-}): Promise<Artwork> {
+  photo: ArtworkPhoto;
+}): Promise<{ _id: string }> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not authenticated');
   
-  // Check if user is artist
-  const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-  if (!userDoc.exists() || userDoc.data().role !== 'artist') {
+  const profile = (await getDoc(doc(db, 'users', currentUser.uid))).data();
+  if (profile?.role !== 'artist' && profile?.role !== 'admin') {
     throw new Error('Only artists can create artworks');
   }
   
-  const artworkData = {
+  const artworkRef = doc(collection(db, 'artworks'));
+  const batch = writeBatch(db);
+  batch.set(artworkRef, {
     title: data.title,
     description: data.description || '',
     price: Number(data.price),
     category: data.category,
-    imageUrl: data.imageUrl || '',
+    // Lists show this small copy; the detail page loads the full photo.
+    imageUrl: data.photo.thumb,
     artistId: currentUser.uid,
     // User profiles are private, so the public name is stored on the artwork.
-    artistName: userDoc.data().displayName || userDoc.data().username || '',
+    artistName: profile.displayName || profile.username || '',
     sold: false,
-    likes: 0,
-    likedBy: [],
-    shares: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
-  
-  const docRef = await addDoc(collection(db, 'artworks'), artworkData);
-  
-  return {
-    id: docRef.id,
-    _id: docRef.id,
-    ...artworkData,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  } as Artwork;
+  });
+  batch.set(doc(db, 'artworkImages', artworkRef.id), { data: data.photo.full });
+  await batch.commit();
+  return { _id: artworkRef.id };
+}
+
+/** Full-size photo, or '' when the artwork only has its imageUrl. */
+export async function getArtworkPhoto(id: string): Promise<string> {
+  return (await getDoc(doc(db, 'artworkImages', id))).data()?.data || '';
+}
+
+export async function getLikes(id: string): Promise<{ count: number; liked: boolean }> {
+  const likes = collection(db, 'artworks', id, 'likes');
+  const uid = auth.currentUser?.uid;
+  const [total, mine] = await Promise.all([
+    getCountFromServer(likes),
+    uid ? getDoc(doc(likes, uid)) : null,
+  ]);
+  return { count: total.data().count, liked: !!mine?.exists() };
+}
+
+export async function setLike(id: string, liked: boolean): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  const mine = doc(db, 'artworks', id, 'likes', currentUser.uid);
+  await (liked ? setDoc(mine, { createdAt: serverTimestamp() }) : deleteDoc(mine));
 }
 
 export async function updateArtwork(id: string, updates: Partial<Artwork>): Promise<Artwork> {
@@ -343,225 +361,148 @@ export async function deleteArtwork(id: string): Promise<void> {
     throw new Error('Cannot delete sold artworks');
   }
   
-  await deleteDoc(doc(db, 'artworks', id));
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'artworks', id));
+  batch.delete(doc(db, 'artworkImages', id));
+  await batch.commit();
 }
 
-// ==================== ORDERS (No Payment Integration) ====================
+// ==================== ORDERS ====================
+// There is no payment service yet. An order tells the artist who wants the
+// piece; they arrange mobile money directly and the artist marks it paid.
+
+type OrderNotice = 'new_order' | 'order_paid' | 'order_cancelled';
+
+function notify(batch: WriteBatch, orderId: string, userId: string, type: OrderNotice, artworkTitle: string): void {
+  batch.set(doc(db, 'notifications', `${orderId}_${type}`), {
+    userId,
+    type,
+    orderId,
+    artworkTitle,
+    read: false,
+    createdAt: serverTimestamp(),
+  });
+}
 
 export async function createOrder(data: {
   artworkId: string;
   customerEmail: string;
-  customerPhone?: string;
-}): Promise<Order> {
+  customerPhone: string;
+}): Promise<{ id: string }> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not authenticated');
   
-  const artworkDoc = await getDoc(doc(db, 'artworks', data.artworkId));
-  if (!artworkDoc.exists()) throw new Error('Artwork not found');
+  const [artworkDoc, profileDoc] = await Promise.all([
+    getDoc(doc(db, 'artworks', data.artworkId)),
+    getDoc(doc(db, 'users', currentUser.uid)),
+  ]);
+  const artwork = artworkDoc.data();
+  if (!artwork) throw new Error('This artwork is not on Kartz any more');
+  if (artwork.sold) throw new Error('This artwork has just been sold');
+  if (artwork.artistId === currentUser.uid) throw new Error('You cannot buy your own artwork');
   
-  const artworkData = artworkDoc.data();
-  if (artworkData.sold) throw new Error('Artwork is already sold');
-  if (artworkData.artistId === currentUser.uid) {
-    throw new Error('You cannot buy your own artwork');
-  }
-  
-  const price = artworkData.price;
-  const commission = Math.round(price * 0.05);
-  const artistEarnings = price - commission;
-  const orderRef = `KARTZ-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  
-  const orderData = {
+  const commission = Math.round(artwork.price * 0.05);
+  const orderRef = doc(collection(db, 'orders'));
+  const batch = writeBatch(db);
+  batch.set(orderRef, {
     artworkId: data.artworkId,
+    artworkTitle: artwork.title,
     buyerId: currentUser.uid,
-    artistId: artworkData.artistId,
-    amount: price,
+    buyerName: profileDoc.data()?.username || '',
+    artistId: artwork.artistId,
+    artistName: artwork.artistName || '',
+    amount: artwork.price,
     commission,
-    artistEarnings,
+    artistEarnings: artwork.price - commission,
     currency: 'RWF',
-    orderRef,
-    status: 'pending_payment' as const, // Payment pending (will use Momo later)
+    orderRef: `KARTZ-${orderRef.id.slice(0, 8).toUpperCase()}`,
+    status: 'pending_payment',
     customerEmail: data.customerEmail,
-    customerPhone: data.customerPhone || '',
-    paymentMethod: 'momo' as const, // Will use Momo payment
-    paymentDetails: {},
-    completedAt: null,
+    customerPhone: data.customerPhone,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
-  
-  const docRef = await addDoc(collection(db, 'orders'), orderData);
-  
+  });
+  notify(batch, orderRef.id, artwork.artistId, 'new_order', artwork.title);
+  await batch.commit();
+  return { id: orderRef.id };
+}
+
+// Profiles are private, so names come from the order itself.
+async function toOrder(id: string, o: Record<string, any>): Promise<Order> {
+  const artwork = await getDoc(doc(db, 'artworks', o.artworkId)).catch(() => null);
   return {
-    id: docRef.id,
-    ...orderData,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  } as Order;
-}
-
-export async function getOrders(filters?: {
-  status?: string;
-}): Promise<Order[]> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('Not authenticated');
-  
-  let ordersQuery = query(collection(db, 'orders'), where('buyerId', '==', currentUser.uid));
-  
-  if (filters?.status) {
-    ordersQuery = query(ordersQuery, where('status', '==', filters.status));
-  }
-  
-  ordersQuery = query(ordersQuery, orderBy('createdAt', 'desc'));
-  ordersQuery = query(ordersQuery, limit(50));
-  
-  const snapshot = await getDocs(ordersQuery);
-  
-  const orders = await Promise.all(snapshot.docs.map(async (d) => {
-    const orderData = d.data();
-    const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
-    const artistDoc = await getDoc(doc(db, 'users', orderData.artistId));
-    
-    return {
-      id: d.id,
-      ...orderData,
-      artworkId: artworkDoc.exists() ? { 
-        id: artworkDoc.id, 
-        _id: artworkDoc.id,
-        ...artworkDoc.data(),
-        createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-        updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-      } : orderData.artworkId,
-      artistId: artistDoc.exists() ? { 
-        id: artistDoc.id, 
-        ...artistDoc.data() 
-      } : orderData.artistId,
-      createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-      updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-      completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
-    };
-  }));
-  
-  return orders as unknown as Order[];
-}
-
-// Get orders where the current user is the artist (their sales).
-export async function getMySales(): Promise<Order[]> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('Not authenticated');
-  
-  let ordersQuery = query(collection(db, 'orders'), where('artistId', '==', currentUser.uid));
-  ordersQuery = query(ordersQuery, orderBy('createdAt', 'desc'));
-  ordersQuery = query(ordersQuery, limit(50));
-  
-  const snapshot = await getDocs(ordersQuery);
-  
-  const orders = await Promise.all(snapshot.docs.map(async (d) => {
-    const orderData = d.data();
-    const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
-    const buyerDoc = await getDoc(doc(db, 'users', orderData.buyerId));
-    
-    return {
-      id: d.id,
-      ...orderData,
-      artworkId: artworkDoc.exists() ? { 
-        id: artworkDoc.id, 
-        _id: artworkDoc.id,
-        ...artworkDoc.data(),
-        createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-        updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-      } : orderData.artworkId,
-      buyerId: buyerDoc.exists() ? { 
-        id: buyerDoc.id, 
-        ...buyerDoc.data() 
-      } : orderData.buyerId,
-      createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-      updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-      completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
-    };
-  }));
-  
-  return orders as unknown as Order[];
-}
-
-// Get a single order by id. Accessible to the buyer or the artist on that order.
-export async function getOrder(id: string): Promise<Order> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('Not authenticated');
-  
-  const orderSnap = await getDoc(doc(db, 'orders', id));
-  if (!orderSnap.exists()) throw new Error('Order not found');
-  const orderData = orderSnap.data();
-  
-  if (orderData.buyerId !== currentUser.uid && orderData.artistId !== currentUser.uid) {
-    throw new Error('Access denied');
-  }
-  
-  const artworkDoc = await getDoc(doc(db, 'artworks', orderData.artworkId));
-  const buyerDoc = await getDoc(doc(db, 'users', orderData.buyerId));
-  const artistDoc = await getDoc(doc(db, 'users', orderData.artistId));
-  
-  return {
-    id: orderSnap.id,
-    ...orderData,
-    artworkId: artworkDoc.exists() ? {
-      id: artworkDoc.id,
-      _id: artworkDoc.id,
-      ...artworkDoc.data(),
-      createdAt: artworkDoc.data()?.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-      updatedAt: artworkDoc.data()?.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-    } : orderData.artworkId,
-    buyerId: buyerDoc.exists() ? { id: buyerDoc.id, ...buyerDoc.data() } : orderData.buyerId,
-    artistId: artistDoc.exists() ? { id: artistDoc.id, ...artistDoc.data() } : orderData.artistId,
-    createdAt: orderData.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
-    updatedAt: orderData.updatedAt?.toDate?.().toISOString() || new Date().toISOString(),
-    completedAt: orderData.completedAt?.toDate?.().toISOString() || null,
+    ...o,
+    id,
+    paymentDetails: o.paymentDetails || {},
+    artworkId: artwork?.exists()
+      ? toArtwork(artwork.id, artwork.data())
+      : { title: o.artworkTitle || 'Artwork' },
+    buyerId: { id: o.buyerId, _id: o.buyerId, username: o.buyerName, email: o.customerEmail },
+    artistId: { id: o.artistId, _id: o.artistId, displayName: o.artistName },
+    createdAt: o.createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    completedAt: o.completedAt?.toDate?.().toISOString() || null,
   } as unknown as Order;
 }
 
-// Mark order as paid (to be called after Momo payment completion)
-export async function markOrderPaid(orderId: string, paymentDetails: Record<string, any>): Promise<void> {
+async function ordersWhere(field: 'buyerId' | 'artistId'): Promise<Order[]> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not authenticated');
+  // Sorted here so the query needs no composite index.
+  const snap = await getDocs(query(collection(db, 'orders'), where(field, '==', currentUser.uid)));
+  const orders = await Promise.all(snap.docs.map((d) => toOrder(d.id, d.data())));
+  return orders.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export const getOrders = (): Promise<Order[]> => ordersWhere('buyerId');
+
+/** Orders where the current user is the artist. */
+export const getMySales = (): Promise<Order[]> => ordersWhere('artistId');
+
+// Rules only let the buyer, the artist or an admin read an order.
+export async function getOrder(id: string): Promise<Order> {
+  const snap = await getDoc(doc(db, 'orders', id));
+  if (!snap.exists()) throw new Error('Order not found');
+  return toOrder(snap.id, snap.data());
+}
+
+/** Buyer or artist cancels an order that has not been paid. */
+export async function cancelOrder(id: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  const order = (await getDoc(doc(db, 'orders', id))).data();
+  if (!order) throw new Error('Order not found');
   
-  const orderDoc = await getDoc(doc(db, 'orders', orderId));
-  if (!orderDoc.exists()) throw new Error('Order not found');
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'orders', id), { status: 'cancelled', updatedAt: serverTimestamp() });
+  const other = order.buyerId === currentUser.uid ? order.artistId : order.buyerId;
+  notify(batch, id, other, 'order_cancelled', order.artworkTitle);
+  await batch.commit();
+}
+
+/** Artist confirms the money arrived: the order is paid and the piece is sold. */
+export async function markOrderPaid(id: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not authenticated');
+  const order = (await getDoc(doc(db, 'orders', id))).data();
+  if (!order) throw new Error('Order not found');
   
-  const orderData = orderDoc.data();
-  if (orderData.buyerId !== currentUser.uid) {
-    throw new Error('You can only update your own orders');
-  }
-  
-  await updateDoc(doc(db, 'orders', orderId), {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'orders', id), {
     status: 'paid',
-    paymentDetails,
     completedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  batch.update(doc(db, 'artworks', order.artworkId), { sold: true, updatedAt: serverTimestamp() });
+  notify(batch, id, order.buyerId, 'order_paid', order.artworkTitle);
+  await batch.commit();
   
-  // Mark artwork as sold
-  await updateDoc(doc(db, 'artworks', orderData.artworkId), {
-    sold: true,
-    updatedAt: serverTimestamp(),
-  });
-  
-  // Create notifications
-  await addDoc(collection(db, 'notifications'), {
-    userId: orderData.artistId,
-    type: 'order_completed',
-    title: 'Artwork Sold!',
-    message: `Your artwork has been purchased for ${orderData.amount} RWF`,
-    read: false,
-    createdAt: serverTimestamp(),
-  });
-  
-  await addDoc(collection(db, 'notifications'), {
-    userId: orderData.buyerId,
-    type: 'order_completed',
-    title: 'Purchase Complete',
-    message: 'Your artwork purchase has been completed successfully',
-    read: false,
-    createdAt: serverTimestamp(),
-  });
+  // Anyone else waiting for the same piece should hear it is gone.
+  const mine = await getDocs(query(collection(db, 'orders'), where('artistId', '==', currentUser.uid)));
+  await Promise.allSettled(
+    mine.docs
+      .filter((d) => d.data().artworkId === order.artworkId && d.data().status === 'pending_payment')
+      .map((d) => cancelOrder(d.id))
+  );
 }
 
 // ==================== NOTIFICATIONS ====================
@@ -569,37 +510,24 @@ export async function markOrderPaid(orderId: string, paymentDetails: Record<stri
 export async function getNotifications(): Promise<Notification[]> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('Not authenticated');
-  
-  const notificationsQuery = query(
-    collection(db, 'notifications'),
-    where('userId', '==', currentUser.uid),
-    orderBy('createdAt', 'desc'),
-    limit(50)
+  const snap = await getDocs(
+    query(collection(db, 'notifications'), where('userId', '==', currentUser.uid))
   );
-  
-  const snapshot = await getDocs(notificationsQuery);
-  return snapshot.docs.map(doc => ({
-    id: doc.id,
-    ...doc.data(),
-    createdAt: doc.data().createdAt?.toDate() || new Date(),
-  })) as Notification[];
+  return snap.docs
+    .map((d) => ({
+      ...d.data(),
+      id: d.id,
+      _id: d.id,
+      createdAt: d.data().createdAt?.toDate?.().toISOString() || new Date().toISOString(),
+    }) as Notification)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 30);
 }
 
-export async function markNotificationRead(id: string): Promise<void> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('Not authenticated');
-  
-  const notificationDoc = await getDoc(doc(db, 'notifications', id));
-  if (!notificationDoc.exists()) throw new Error('Notification not found');
-  
-  if (notificationDoc.data().userId !== currentUser.uid) {
-    throw new Error('Access denied');
-  }
-  
-  await updateDoc(doc(db, 'notifications', id), {
-    read: true,
-    updatedAt: serverTimestamp(),
-  });
+export async function markNotificationsRead(ids: string[]): Promise<void> {
+  const batch = writeBatch(db);
+  for (const id of ids) batch.update(doc(db, 'notifications', id), { read: true, updatedAt: serverTimestamp() });
+  await batch.commit();
 }
 
 // ==================== FILE UPLOAD ====================
@@ -770,6 +698,11 @@ export async function updateUserRole(userId: string, role: string): Promise<void
 
 export async function requestPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email);
+}
+
+/** Checks a reset link and returns the account's email. */
+export async function checkResetCode(code: string): Promise<string> {
+  return verifyPasswordResetCode(auth, code);
 }
 
 export async function resetPassword(code: string, newPassword: string): Promise<void> {

@@ -2,10 +2,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Heart, Share2 } from 'lucide-react';
-import api from '../api';
 import { track, trackArt } from '../analytics';
 import { useAuth } from '../auth-firebase';
-import { getArtwork } from '../firebase-services';
+import { deleteArtwork, getArtwork, getArtworkPhoto, getLikes, setLike } from '../firebase-services';
 import { artistOf, formatRWF, timeAgo } from '../components/format';
 import ArtImage from '../components/ArtImage';
 import BuyModal from '../components/BuyModal';
@@ -18,7 +17,7 @@ function productLd(art: Artwork, artist: string, url: string): object {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: art.title,
-    ...(art.imageUrl && { image: [art.imageUrl] }),
+    ...(/^https?:/.test(art.imageUrl) && { image: [art.imageUrl] }),
     ...(art.description && { description: art.description }),
     category: art.category,
     ...(artist && { brand: { '@type': 'Brand', name: artist } }),
@@ -42,6 +41,9 @@ export default function ArtworkDetail(): React.ReactElement {
   const [showBuy, setShowBuy] = useState<boolean>(false);
   const [liked, setLiked] = useState<boolean>(false);
   const [likeCount, setLikeCount] = useState<number>(0);
+  const [likesReady, setLikesReady] = useState<boolean>(false);
+  const [photo, setPhoto] = useState<string>('');
+  const [removing, setRemoving] = useState<boolean>(false);
   const [shareMsg, setShareMsg] = useState<string>('');
 
   useEffect(() => {
@@ -49,11 +51,12 @@ export default function ArtworkDetail(): React.ReactElement {
     setLoading(true);
     setErr('');
     setArt(null);
+    setPhoto('');
+    getArtworkPhoto(id || '').then((p) => !cancelled && setPhoto(p)).catch(() => undefined);
     getArtwork(id || '')
       .then((a) => {
         if (cancelled) return;
         setArt(a);
-        setLikeCount(a.likes || 0);
         trackArt('view_item', a);
       })
       .catch((e: Error) => {
@@ -71,8 +74,21 @@ export default function ArtworkDetail(): React.ReactElement {
   }, [id]);
 
   useEffect(() => {
-    setLiked(!!(user && art?.likedBy?.includes(user.id)));
-  }, [user, art]);
+    let cancelled = false;
+    setLikesReady(false);
+    getLikes(id || '')
+      .then((l) => {
+        if (cancelled) return;
+        setLikeCount(l.count);
+        setLiked(l.liked);
+        // Until now a press could be overwritten by this answer
+        setLikesReady(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, user?.id]);
 
   function goLogin(): void {
     nav('/login?next=' + encodeURIComponent(window.location.pathname));
@@ -86,15 +102,27 @@ export default function ArtworkDetail(): React.ReactElement {
 
   async function handleLike(): Promise<void> {
     if (!user) return goLogin();
+    const next = !liked;
+    setLiked(next);
+    setLikeCount((n) => n + (next ? 1 : -1));
     try {
-      const { data } = await api.post<{ artwork: Artwork; liked: boolean }>(
-        `/artworks/${id}/like`
-      );
-      setLikeCount(data.artwork.likes || 0);
-      setLiked(data.liked);
-      if (data.liked && art) trackArt('add_to_wishlist', art);
+      await setLike(id || '', next);
+      if (next && art) trackArt('add_to_wishlist', art);
     } catch {
-      // Silently fail on like error
+      setLiked(!next);
+      setLikeCount((n) => n + (next ? -1 : 1));
+    }
+  }
+
+  async function handleRemove(): Promise<void> {
+    if (!window.confirm('Remove this artwork from Kartz? This cannot be undone.')) return;
+    setRemoving(true);
+    try {
+      await deleteArtwork(id || '');
+      nav('/explore', { replace: true });
+    } catch {
+      setShareMsg('Could not remove it. Try again.');
+      setRemoving(false);
     }
   }
 
@@ -149,7 +177,7 @@ export default function ArtworkDetail(): React.ReactElement {
       <Seo
         title={`${art.title}${artistName ? ` by ${artistName}` : ''} | Kartz`}
         description={summary}
-        image={art.imageUrl || undefined}
+        image={/^https?:/.test(art.imageUrl) ? art.imageUrl : undefined}
         jsonLd={productLd(art, artistName, `${SITE_URL}/art/${id}`)}
       />
       <Link to="/explore" className="kz-back"><ArrowLeft size={16} /> All art</Link>
@@ -157,7 +185,7 @@ export default function ArtworkDetail(): React.ReactElement {
       <div className="grid md:grid-cols-[1.4fr_1fr] gap-8 lg:gap-14 mt-5 items-start">
         <div className="bg-panel border border-line flex items-center justify-center min-h-[320px]">
           <ArtImage
-            src={art.imageUrl}
+            src={photo || art.imageUrl}
             alt={art.title}
             eager
             className="w-full h-full min-h-[320px] max-h-[78vh] object-contain !bg-transparent"
@@ -183,17 +211,23 @@ export default function ArtworkDetail(): React.ReactElement {
               <Link to="/explore" className="kz-link text-sm mt-1 inline-block">See what is available</Link>
             </div>
           ) : isOwner ? (
-            <p className="mt-6 border-l-4 border-ink bg-panel p-4">This is your listing.</p>
+            <div className="mt-6 border-l-4 border-ink bg-panel p-4 flex flex-wrap items-center justify-between gap-3">
+              <p>This is your listing.</p>
+              <button onClick={handleRemove} disabled={removing} className="kz-btn-ghost text-sm">
+                {removing ? 'Removing' : 'Remove'}
+              </button>
+            </div>
           ) : (
             <button onClick={onBuyClick} className="kz-btn w-full mt-6 text-base py-3.5" data-track="buy">
-              Buy with mobile money
+              Order this piece
             </button>
           )}
-          <p className="mt-3 text-sm text-mute">The artist keeps 95% of the price.</p>
+          <p className="mt-3 text-sm text-mute">You pay by mobile money once the artist confirms. They keep 95% of the price.</p>
 
           <div className="flex items-center gap-2 mt-6">
             <button
               onClick={handleLike}
+              disabled={!likesReady}
               className={`kz-btn-ghost px-4 ${liked ? '!border-accent !text-accent hover:!text-paper' : ''}`}
               aria-pressed={liked}
               aria-label={`Like, ${likeCount} so far`}

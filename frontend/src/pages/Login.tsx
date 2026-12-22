@@ -1,5 +1,4 @@
 // Login.tsx - split-screen login with friendly error surfacing.
-// Works for both email and username (identifier).
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, X, Sparkles, ShieldCheck, Wallet, Globe2 } from 'lucide-react';
@@ -24,7 +23,7 @@ export default function Login(): React.ReactElement {
     setErr('');
     setFieldErrors({});
 
-    const iErr = !identifier.trim() ? 'Email or username is required' : undefined;
+    const iErr = !identifier.trim() ? 'Email is required' : undefined;
     const pErr = !password
       ? 'Password is required'
       : password.length < 6
@@ -42,13 +41,13 @@ export default function Login(): React.ReactElement {
       const next = params.get('next') || '/';
       nav(next, { replace: true });
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      const raw = ax?.response?.data?.error || 'Login failed. Please try again.';
-      // Friendly mapping for the most common server error.
-      if (/invalid credentials/i.test(raw)) {
-        setErr('Email/username or password is wrong. Double-check and try again.');
+      const { code = '' } = e2 as { code?: string };
+      if (/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(code)) {
+        setErr('Email or password is wrong. Check both and try again.');
+      } else if (code === 'auth/too-many-requests') {
+        setErr('Too many tries. Wait a few minutes or reset your password.');
       } else {
-        setErr(raw);
+        setErr('Please check your connection and try again.');
       }
     } finally {
       setLoading(false);
@@ -88,17 +87,18 @@ export default function Login(): React.ReactElement {
             )}
 
             <div>
-              <label className="kz-label" htmlFor="login-identifier">Email or username</label>
+              <label className="kz-label" htmlFor="login-identifier">Email</label>
               <input
                 id="login-identifier"
+                type="email"
                 className={`kz-input ${fieldErrors.identifier ? 'is-bad' : ''}`}
                 value={identifier}
                 onChange={(e) => {
                   setIdentifier(e.target.value);
                   setFieldErrors((p) => ({ ...p, identifier: undefined }));
                 }}
-                placeholder="you@example.com or @username"
-                autoComplete="username"
+                placeholder="you@example.com"
+                autoComplete="email"
                 autoFocus
                 required
               />

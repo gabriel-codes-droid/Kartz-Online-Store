@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
-import { getCatalogue } from '../firebase-services';
+import { getArtworkPhoto, getCatalogue } from '../firebase-services';
 import ArtCard, { ArtGrid, ArtGridSkeleton } from '../components/ArtCard';
 import ArtImage from '../components/ArtImage';
 import EarningsBar from '../components/EarningsBar';
@@ -31,6 +31,7 @@ export default function Home(): React.ReactElement {
   const { user } = useAuth();
   const nav = useNavigate();
   const [items, setItems] = useState<Artwork[]>([]);
+  const [photo, setPhoto] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [err, setErr] = useState<string>('');
   const [q, setQ] = useState<string>('');
@@ -48,6 +49,18 @@ export default function Home(): React.ReactElement {
 
   const sellLink = !user ? '/signup' : user.role === 'user' ? '/become-artist' : '/upload';
   const featured = items.find((a) => !a.sold && a.imageUrl);
+  const featuredId = featured?._id;
+
+  // Lists carry small pictures; the big one at the top needs the full photo.
+  useEffect(() => {
+    if (!featuredId) return;
+    let cancelled = false;
+    getArtworkPhoto(featuredId).then((p) => !cancelled && setPhoto(p)).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [featuredId]);
+
   const rest = items.filter((a) => a !== featured).slice(0, 8);
 
   function onSearch(e: React.FormEvent): void {
@@ -81,7 +94,7 @@ export default function Home(): React.ReactElement {
         <div className="relative h-64 sm:h-80 lg:h-[min(620px,calc(100dvh-65px))]">
           {featured ? (
             <Link to={`/art/${featured._id}`} data-track="hero_featured" className="group block h-full">
-              <ArtImage src={featured.imageUrl} alt={featured.title} eager className="w-full h-full object-cover" />
+              <ArtImage src={photo || featured.imageUrl} alt={featured.title} eager className="w-full h-full object-cover" />
               <span className="absolute left-0 bottom-0 max-w-full bg-paper text-ink px-5 py-3">
                 <span className="block font-semibold truncate group-hover:text-accent">{featured.title}</span>
                 <span className="block text-sm text-mute">

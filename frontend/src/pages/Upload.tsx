@@ -4,7 +4,8 @@ import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UploadCloud, Image as ImageIcon, Check } from 'lucide-react';
 import { track } from '../analytics';
-import { uploadFile, createArtwork } from '../firebase-services';
+import { createArtwork } from '../firebase-services';
+import { preparePhoto } from '../image';
 import Spinner from '../components/Spinner';
 import { CATEGORIES, type ArtCategory } from '../types';
 
@@ -69,14 +70,14 @@ export default function Upload(): React.ReactElement {
     setBusy(true);
     try {
       setStep('uploading');
-      const url = await uploadFile(file, 'artwork');
+      const photo = await preparePhoto(file);
       setStep('creating');
       const artwork = await createArtwork({
         title: title.trim(),
         description: description.trim(),
         price: Math.round(priceNum),
         category,
-        imageUrl: url,
+        photo,
       });
       setStep('done');
       track('artwork_published', { item_category: category });
@@ -102,7 +103,7 @@ export default function Upload(): React.ReactElement {
 
       {/* stepper */}
       <div className="flex items-center gap-2 mb-6">
-        {['Pick image', 'Uploading', 'Publishing', 'Done'].map((label, i) => {
+        {['Pick image', 'Preparing', 'Publishing', 'Done'].map((label, i) => {
           const status: 'done' | 'active' | 'idle' =
             i < currentIdx ? 'done' : i === currentIdx ? 'active' : 'idle';
           return (

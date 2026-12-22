@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, ArrowLeft, ShieldCheck, Check, Loader2 } from 'lucide-react';
-import api from '../api';
+import { requestPasswordReset } from '../firebase-services';
 import AuthSide from '../components/AuthSide';
 
 export default function ForgotPassword(): React.ReactElement {
@@ -27,11 +27,14 @@ export default function ForgotPassword(): React.ReactElement {
     }
     setLoading(true);
     try {
-      await api.post('/auth/forgot-password', { email: email.trim() });
+      await requestPasswordReset(email.trim());
       setSubmitted(true);
     } catch (e2) {
-      const ax = e2 as { response?: { data?: { error?: string } } };
-      setErr(ax?.response?.data?.error || 'Something went wrong. Try again.');
+      const { code } = e2 as { code?: string };
+      // Do not reveal whether an address has an account.
+      if (code === 'auth/user-not-found') setSubmitted(true);
+      else if (code === 'auth/too-many-requests') setErr('Too many tries. Wait a few minutes and try again.');
+      else setErr('Something went wrong. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -57,12 +60,12 @@ export default function ForgotPassword(): React.ReactElement {
                 <div className="flex-1">
                   <strong className="font-semibold">Check your email.</strong>{' '}
                   If <span>{email}</span> is on file,
-                  we just sent a reset link. It expires in 1 hour.
+                  you will get a reset link soon. It expires in 1 hour.
                 </div>
               </div>
               <h1 className="kz-title mt-6">Email sent</h1>
               <p className="kz-sub mb-6">
-                Didn't get it? check your spam folder, or
+                Didn't get it? Check your spam folder, or
                 <button
                   type="button"
                   className="kz-link ml-1"
@@ -71,12 +74,12 @@ export default function ForgotPassword(): React.ReactElement {
                     setEmail('');
                   }}
                 >
-                  Try a different email
+                  try a different email
                 </button>
                 .
               </p>
               <Link to="/login" className="kz-btn-ghost w-full justify-center">
-                <ArrowLeft size={14} /> back to log in
+                <ArrowLeft size={14} /> Back to log in
               </Link>
             </div>
           ) : (
